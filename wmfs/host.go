@@ -20,7 +20,7 @@ type Host interface {
 	Input(m handMove) error
 	Pointer() (x, y int, err error)
 	Run(command string) error
-	RunAside(command string) error // its windows open on the workspace background, unseen
+	RunAside(command string) error // its windows open on a workspace that nobody uses, unseen
 	GoTo(workspace string) error
 	Picture(ctx context.Context, w *Win, format string) ([]byte, error) // nil: the screen; a pixel is a unit of place
 
@@ -37,6 +37,7 @@ type Win struct {
 	Focused, Visible    bool
 	Hidden              bool // by our hide
 	Floating, Full, X11 bool
+	Background          bool // it was opened for what is done in the background
 	Pid                 int
 }
 

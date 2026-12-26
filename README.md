@@ -6,7 +6,7 @@ Tell Claude what to do on your desktop, by voice or in writing, and go on workin
 
 It opens programs and web pages, runs commands in terminals you can see, presses buttons by their
 names, fills in forms, plays and pauses music, arranges windows. It doesn't take your pointer or
-your focus for that, and what you ask for *in the background* happens where you don't see it.
+your focus for that. Say *in the background* and it happens on a workspace that you don't use.
 
 It is for **Hyprland 0.55 or later with a Lua configuration, such as [Omarchy](https://omarchy.org)**, and
 [Claude Code](https://claude.com/claude-code). Hyprland stays as it is: no patch, no plugin.
@@ -37,7 +37,25 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | `/wmfs play The Final Countdown on YouTube` | in Claude Code; after that just write |
 | hold **Right Alt**, speak, let go | goes to that Claude, whatever window you are in; if none is open, one starts |
 | **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
-| "... **in the background**" | it works on a workspace of its own, `background`. Your windows, tabs and focus stay, and a notification says when it is done. "Show me the background" shows it |
+| "... **in the background**" | it works on a workspace you don't use; see below |
+
+When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, that Claude works, and its answer
+for a few seconds; click it to go to that Claude. It takes its colours, border and font from your Hyprland or Omarchy theme.
+
+<img src="art/overlay.png" width="600" alt="The overlay: a small parachute, what was said, and under it: Playing The Final Countdown on workspace 9.">
+
+### In the background
+
+Say or write it anywhere in what you ask:
+
+> play The Final Countdown on YouTube **in the background**
+>
+> **in the background**, update the system and tell me if anything fails
+
+- It opens everything on a workspace that is empty: 9, or the next one below that you don't use. **Super+9** takes you there, as to any other.
+- Your windows, tabs, focus and pointer stay as they are, and Claude can't touch the windows you had open.
+- A notification says when it is done, or if it needs you; a click on it takes you there.
+- "Show me the background" shows it. "Close what is in the background" ends it.
 
 If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
 

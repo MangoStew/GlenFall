@@ -43,6 +43,8 @@ if [ -n "$remove" ]; then
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	for f in batch form look voice; do rm -f "$conf/p9wm/scripts/$f"; done
 	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua"
+	! have quickshell || quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
+	rm -rf "$conf/wmfs/overlay"
 	rmdir "$HOME/.claude/skills/wmfs" "$conf/wmfs" "$conf/p9wm/scripts" "$conf/p9wm" 2>/dev/null || :
 	say "GlenFall is gone. Left as they are: voxtype's model and settings ($conf/voxtype/config.toml; before us: config.toml.before)."
 	exit
@@ -142,7 +144,9 @@ if [ -n "$voice" ]; then
 	if [ -z "${WMFS_TEST:-}" ] && ! systemctl --user is-enabled -q voxtype.service 2>/dev/null; then
 		voxtype setup systemd </dev/null || echo "voxtype's service didn't start: voxtype setup systemd"
 	fi
-	mkdir -p "$conf/wmfs"; cp "$here/setup/voice.lua" "$conf/wmfs/"
+	mkdir -p "$conf/wmfs/overlay"; cp "$here/setup/voice.lua" "$conf/wmfs/"
+	have quickshell || ! have pacman || packages quickshell || echo "no quickshell: answers show as notifications"
+	cmp -s "$here/overlay/shell.qml" "$conf/wmfs/overlay/shell.qml" || cp "$here/overlay/shell.qml" "$conf/wmfs/overlay/"
 	f=$conf/hypr/hyprland.lua; [ ! -e "$conf/hypr/bindings.lua" ] || f=$conf/hypr/bindings.lua
 	if grep -qs 'wmfs-voice:' "$conf/hypr/hyprland.lua" "$conf/hypr/bindings.lua"; then echo "$f: voice is there already"
 	else printf '\n-- wmfs-voice: hold Right Alt and talk to Claude\ndofile("%s/wmfs/voice.lua")\n-- wmfs-voice.\n' "$conf" >>"$f"; echo "$f: voice added"; fi

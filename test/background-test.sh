@@ -25,17 +25,17 @@ p9msg -w new "${BRAVE:-brave} --no-sandbox --no-first-run --password-store=basic
 until_ br; sleep 2; w=$(br | tail -1 | sed 's/id=\([0-9]*\).*/\1/')
 p9msg -w win/$w/elements 'press Proceed with Origin for free on Linux' 2>/dev/null && sleep 2; until_ br; w=$(br | tail -1 | sed 's/id=\([0-9]*\).*/\1/')
 p9msg run true >/dev/null 2>&1; p9msg -w input 'move 300 300'; sleep 0.7
-now() { p9msg -r windows | grep -v 'workspace="background"' | tr '\n' ';'; p9msg -r workspaces | grep 'shown=yes' | cut -c1-20 | tr '\n' ' '; p9msg -r input | head -1; }
+now() { p9msg -r windows | grep -v ' background=yes ' | tr '\n' ';'; p9msg -r workspaces | grep 'shown=yes' | cut -c1-20 | tr '\n' ' '; p9msg -r input | head -1; }
 at=$(now); echo "the user has: $(p9msg -r windows | cut -c1-50 | paste -sd'|')"
 ( while [ ! -e $HD/enough ]; do now; sleep 0.02; done >$HD/seen ) & wa=$!
-t() { p9msg -r windows | grep 'workspace="background"' | grep -q "title=\"$1"; }
-b "browse web . - file://$H/one.html" "page web second"; ok "browse: a window of its own there" t 'Page one'; ok "page: by name" grep -q 'link "Second song"' <<<"$out"
+t() { p9msg -r windows | grep ' background=yes ' | grep -q "title=\"$1"; }
+b "browse web . - file://$H/one.html" "page web second"; ok "browse: a window of its own there" t 'Page one'; ok "on 9, which nobody used" sh -c "p9msg -r windows | grep ' background=yes ' | grep -q 'workspace=\"9\"'"; ok "page: by name" grep -q 'link "Second song"' <<<"$out"
 b "fill web Query = two words"; ok "fill" until_ t 'has two words'
 b "press web Query" "type web , more"; ok "type, and Return" until_ t 'sent .*more'
 b "follow web Second song"; ok "follow" until_ t 'Page two'
 until_ sh -c 'p9msg -r media | grep -q playing'; b "media"; ok "it plays there" grep -q 'status=playing' <<<"$out"
 b "media pause"; ok "and stops" grep -q status=paused <<<"$out"
-b "go web file://$H/one.html"; ok "go: another address, the same NAME" t 'Page one'; ok "one window, not two" test $(p9msg -r windows | grep -c 'workspace="background"') = 1
+b "go web file://$H/one.html"; ok "go: another address, the same NAME" t 'Page one'; ok "one window, not two" test $(p9msg -r windows | grep -c ' background=yes ') = 1
 b "open job . - echo hi there; pwd" "wait job"; ok "open: a terminal there" grep -q 'ended, status 0' <<<"$out"
 b "sh echo from sh"; ok "sh" grep -q '^from sh' <<<"$out"
 out=$(bash "$here/../scripts/look" 'echo from look' 2>&1); ok "look" grep -q 'from look' <<<"$out"
@@ -46,11 +46,11 @@ b "notify - All <done> & well"; ok "notify" grep -q 'All &lt;done&gt; &amp; well
 b "open pw . - read -sp 'Password: ' x; echo got \$x" "wait 20s pw" & bw=$!; until_ grep -q 'Your password' $H/notes; ok "a password: a notification" grep -q 'actions=default' $H/notes
 sleep 0.5; out=$(p9msg -r windows); at2=$(now); ok "and nothing else" test "$at2" = "$at"
 touch $HD/enough; wait $wa; seen=$(sort $HD/seen | uniq -c | grep -vF "$at" | head -5); [ -z "$seen" ] || diff <(tr ' ;' '\n\n' <<<"$at") <(head -1 <<<"$seen" | tr ' ;' '\n\n')
-echo click >$H/notes.click; ok "a click shows that terminal" until_ sh -c "p9msg -r windows | grep focused=yes | grep -q 'workspace=\"background\"'"
+echo click >$H/notes.click; ok "a click shows that terminal" until_ sh -c "p9msg -r windows | grep focused=yes | grep -q ' background=yes '"
 p9msg -w type 'secret
 '; wait $bw; ok "it goes on, and the notification is taken back" until_ grep -q '^closed' $H/notes; pw=$(p9msg -r windows | grep focused=yes | sed 's/id=\([0-9]*\).*/\1/'); ok "what was typed came there" sh -c "p9msg -r win/$pw/text | grep -q 'got secret'"
 p9msg -w workspaces 1
-b "close web job $pw"; ok "close" test $(p9msg -r windows | grep -c 'workspace="background"') = 0
+b "close web job $pw"; ok "close" test $(p9msg -r windows | grep -c ' background=yes ') = 0
 out=$seen; ok "nothing of the user's ever changed ($(wc -l <$HD/seen) looks)" test -z "$out"
 sleep 0.5; p9msg run "${BRAVE:-brave} --no-sandbox --new-window file://$H/two.html" >/dev/null 2>&1; ok "a window that the user opens then: where they are" until_ sh -c "p9msg -r windows | grep 'Page two' | grep -q 'workspace=\"1\"'"
 echo "$SECONDS s"

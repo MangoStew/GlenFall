@@ -64,8 +64,10 @@ clipboard        the clipboard's text; write to replace it, by exactly that
 new              write a command to run it: its window comes a little later
 ctl              write "do terminal" for a new terminal, or "new COMMAND";
                  "do terminal background" and "background COMMAND": the
-                 same on the workspace background, which isn't shown, and
-                 without the focus (p9msg run: P9BACKGROUND=1)
+                 same on a workspace that nobody uses, the highest from 9
+                 down, without the focus (p9msg run: P9BACKGROUND=1). Such
+                 windows have background=yes in windows; "do view background"
+                 goes there
 type             write text to type it where the keyboard focus is
 keys             the same for keys: super-return ctrl-l esc. The desktop's own
                  shortcuts work here
@@ -125,7 +127,7 @@ win/N/ctl          write one of these:
     open ADDRESS      a browser: in a new tab, whole (https://...). The focus and
                       the screen stay; of more windows of one browser it takes
                       the one used last
-    window ADDRESS    the same in a new window, on the workspace background
+    window ADDRESS    the same in a new window, in the background: see ctl in README
     reopen            a browser with pages=untold: end it and start it again so
                       that it tells, with its tabs. What is typed in a page, and
                       private windows, are lost: ask the user first
@@ -273,6 +275,9 @@ func (d *desk) line(w Win) string {
 	pages := ""
 	if w.untold() {
 		pages = " pages=untold"
+	}
+	if w.Background {
+		pages += " background=yes"
 	}
 	return fmt.Sprintf("id=%d title=%q app=%q x=%d y=%d w=%d h=%d focused=%s visible=%s hidden=%s workspace=%q floating=%s fullscreen=%s frame=%d,%d,%d,%d%s pid=%d\n",
 		d.id(w.Key), w.Title, w.App, w.X, w.Y, w.W, w.H, yes(w.Focused), yes(w.Visible), yes(w.Hidden), w.Workspace, yes(w.Floating), yes(w.Full), w.Frame[0], w.Frame[1], w.Frame[2], w.Frame[3], pages, w.Pid)

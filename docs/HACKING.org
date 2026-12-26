@@ -1,7 +1,7 @@
 #+TITLE: The code of GlenFall
 
 - =wmfs/=: the server. =main.go= the files, =host.go= what they ask of a compositor, =hypr.go= Hyprland's sockets and Lua;
-  =elements.go= buttons and fields by AT-SPI, =quiet.go= what needs no focus (addresses, =media=), the background, and the focus borrowed,
+  =elements.go= buttons and fields by AT-SPI, =quiet.go= what needs no focus (addresses, =media=), the focus borrowed, =aside.go= which workspace is the background,
   =notify.go= notifications, =keys.go= and =wayland.go= a keyboard of our own, =terminal.go= foot's text.
 - =p9msg/=: the client. =internal/=: 9P, D-Bus. Only Go's standard library.
 - =scripts/=: =look=, =batch=, =form=, =voice=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
@@ -24,7 +24,7 @@
 - Flatpaks: the program's file isn't there outside, so an address goes in by =flatpak run APP=; on the accessibility bus it is the pid of
   xdg-dbus-proxy, and both have one instance-id in =/proc/PID/root/.flatpak-info=. Its flags: =~/.var/app/APP/config/NAME-flags.conf=.
 - Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
-  answer) and =voice answer= (shows it by notify-send). Nothing is written to the user's Claude settings.
+  answer), =voice needs= (a permission is waited for) and =voice answer= (shows it). They show in =overlay/shell.qml=, by =quickshell ipc=, else by notify-send. Nothing is written to the user's Claude settings.
 
 * Tests
 

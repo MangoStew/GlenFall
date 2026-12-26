@@ -212,7 +212,7 @@ haiku, asked to put on another song there: 2 commands, 18 s; focus moved only fo
 
 =voice= without an open Claude starts one: =claude --model haiku '/wmfs WHAT WAS SAID'=. Tried with a stand-in for Claude, not by a person.
 
-"In the background", said in what one asks: =batch= then begins with the line =background=. All that it opens goes to a workspace of that name, which isn't shown, and it refuses to touch other windows or take the focus.
+"In the background", said in what one asks: =batch= then begins with the line =background=. All that it opens goes to a workspace that nobody uses (at first one named =background=, which no key goes to; now 9, or the next below that is empty), and it refuses to touch other windows or take the focus.
 
 - Hyprland: a command's windows go there by =exec_cmd='s rules; the new window of a browser that runs already only by a window rule for its class, which is on till that window has come.
 - What is typed gets into a page without the focus, also on a workspace that isn't shown; the browser's own keys (ctrl-l) don't: ctrl-l and an address went into the page's field. So =go= there is a new window, and the old one is closed.

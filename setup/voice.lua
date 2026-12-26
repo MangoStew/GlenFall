@@ -12,3 +12,7 @@ else
 	hl.bind("code:108", hl.dsp.exec_cmd(voice .. " hold"), { ignore_mods = true })
 	hl.bind("code:108", hl.dsp.exec_cmd(voice .. " said"), { ignore_mods = true, release = true, transparent = true, non_consuming = true })
 end
+-- What was heard and what Claude answers, on the screen
+hl.on("hyprland.start", function()
+	hl.exec_cmd('d="${XDG_CONFIG_HOME:-$HOME/.config}/wmfs/overlay"; [ -e "$d/shell.qml" ] && command -v quickshell && PATH=$HOME/.local/bin:$PATH exec quickshell -n -p "$d"')
+end)

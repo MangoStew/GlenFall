@@ -7,11 +7,17 @@ hooks:
         - type: command
           command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" asked 2>/dev/null || true'
           timeout: 5
+  Notification:
+    - matcher: permission_prompt
+      hooks:
+        - type: command
+          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" needs 2>/dev/null || true'
+          timeout: 10
   Stop:
     - hooks:
         - type: command
           command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" answer 2>/dev/null || true'
-          timeout: 5
+          timeout: 10
 ---
 
 # The desktop, by p9msg
@@ -98,13 +104,13 @@ counted in); `X,Y,W,H` in pixels, the same way; `-` a tile.
     page song Final Countdown
     EOF
 
-After the first line `background` all that you open goes to a workspace of that name, which isn't shown: `browse` is a window
+After the first line `background` all that you open goes to a workspace that nobody uses (9, or the next below that is empty; the batch says which): `browse` is a window
 of its own there, `open` and `sh` terminals. It refuses to touch the user's windows and to take the focus. There work: `follow`, `press`,
 `elements`, `page WIN [REGEXP]`, `fill`, `text`, `type`, `keys` of the page, `go` (the window gets another number, your NAME stays),
 `wait`, `close`, `media`. Begin the later batches of that job so too, close what is of no more use, and say what goes on there. Only what can't
 be done so (a CAPTCHA, a program without elements): don't do it in view instead, `notify` them of it. A password: `wait` asks for it by a
 notification that takes them to the terminal, and goes on once it is typed. They don't look at your answer meanwhile: end with
-`notify song The Final Countdown plays`, or with what failed; also when you have a question. `show background`, in a batch
+`notify song The Final Countdown plays (workspace 9)`, or with what failed; also when you have a question. `show background`, in a batch
 without that line, if they ask to see it. A song that plays in their own window: `media pause` only if they asked for another.
 
 ## Install something; passwords

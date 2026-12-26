@@ -37,6 +37,7 @@ type hypr struct {
 	opening int            // addresses that go to browsers now
 	lent    string         // gives back the focus that was borrowed
 	lentTo  []string       // and the windows that had it since
+	aside   asides
 }
 
 const hiddenAt = "wmfs-hidden" // a special workspace: they don't show unless asked for
@@ -59,7 +60,7 @@ func openHypr() (*hypr, error) {
 		}
 		sig = live[0]
 	}
-	h := &hypr{asks: make(chan struct{}, 4), dir: filepath.Join(run, sig), addr: map[string]string{}, was: map[string]Win{}}
+	h := &hypr{asks: make(chan struct{}, 4), dir: filepath.Join(run, sig), addr: map[string]string{}, was: map[string]Win{}, aside: asides{at: map[string]time.Time{}, seen: map[string]bool{}}}
 	lock, err := os.ReadFile(h.dir + "/hyprland.lock") // its process, its Wayland socket
 	if f := strings.Fields(string(lock)); err == nil && len(f) > 1 {
 		os.Setenv("WAYLAND_DISPLAY", f[1]) // for grim and wl-copy too
@@ -233,6 +234,7 @@ func (h *hypr) Windows() ([]Win, error) {
 		}
 		wins = append(wins, n)
 	}
+	h.aside.mark(wins, time.Now())
 	return wins, nil
 }
 
@@ -436,6 +438,16 @@ func (h *hypr) Do(w Win, verb string, n []int, word string) error {
 	case "fullscreen":
 		return h.lua(pre + `d(p.window.fullscreen{action="` + map[bool]string{true: "set", false: "unset"}[word == "on"] + `", window=w})`)
 	case "workspace":
+		if word == "background" {
+			ws, err := h.unused()
+			if err != nil {
+				return err
+			}
+			h.mu.Lock()
+			h.aside.seen[w.Key] = true
+			h.mu.Unlock()
+			word = ws
+		}
 		return h.lua(pre + to(space(word)))
 	case "tap":
 		if w.Hidden {
@@ -585,6 +597,17 @@ func (h *hypr) Pointer() (int, int, error) {
 func (h *hypr) Run(command string) error { return h.lua("d(p.exec_cmd(" + quote(command) + "))") }
 
 func (h *hypr) GoTo(name string) error {
+	if name == "background" {
+		l, err := h.Windows()
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(l, func(w Win) bool { return w.Background })
+		if i < 0 {
+			return errors.New("nothing is in the background")
+		}
+		name = l[i].Workspace
+	}
 	return h.lua("d(p.focus{workspace=" + quote(space(name)) + "})")
 }
 

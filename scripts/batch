@@ -5,7 +5,7 @@ set -u; shopt -s extglob
 plain() { local q=\'; p="bash -c '${1//$q/$q\\$q$q}' </dev/null"; }
 usage() { cat <<'U'
 p9msg script batch <<'EOF'      each line is taken as it stands: no quoting; $ and " are safe
-background                      as the first line: all new windows, tabs and terminals go to the workspace background,
+background                      as the first line: all new windows, tabs and terminals go to a workspace that nobody uses,
                                 unseen, and no window of the user is touched. Later batches begin so too
 open NAME WS CELL COMMAND       a new terminal; COMMAND typed there (none: only the terminal)
 put WIN WS CELL                 move a window there
@@ -25,7 +25,7 @@ close WIN...                    of a browser that was open before only the tab t
                                 whose command, waited for, failed stays open
 clip TEXT                       the clipboard, exactly
 clipsh COMMAND                  the clipboard: what COMMAND puts out on the desktop's machine
-show WS                         the workspace on the screen
+show WS                         the workspace on the screen; background: the one of what is done there
   windows that aren't terminals; before each next step it waits till the window rests:
 browse NAME WS CELL ADDRESS     a new tab in the browser that is open (the one in view first; . - leaves it where it
                                 is); only if there is none, a browser is started. NAME is its window
@@ -275,7 +275,7 @@ goto_() { # ADDRESS, in window $id
 }
 has_() { p9msg -r win/$id/elements >"$t/el" 2>/dev/null; grep -qiP -- "$1" "$t/el"; } # a page on another workspace comes unseen
 pressed() { why=; W win/$id/elements "press $1" 2>/dev/null || [[ $why != *"nothing here is called"* ]]; }
-theirs() { [ -n "$bg" ] || return 1; get "$(line $1)" workspace; [ "$v" != background ] && why="window $1 is the user's, not one of the background: open your own (browse, open)"; }
+theirs() { [ -n "$bg" ] || return 1; get "$(line $1)" background; [ "$v" != yes ] && why="window $1 is the user's, not one of the background: open your own (browse, open)"; }
 elsewhere() { # ID ADDRESS: our window of the background is replaced by a new one with ADDRESS
 	local was=$1; aside "$2" || return 1
 	for n in "${!name[@]}"; do [ "${name[$n]}" != $was ] || { name[$n]=$id; keep "$n" $id; }; done
@@ -288,7 +288,7 @@ aside() { # ADDRESS: a browser window in the background -> id
 	else W ctl "background omarchy-launch-browser --new-window \"${u//\"/%22}\"" || return 1; fi
 	until_ 20 newids 1 || { why="no new window came"; return 1; }
 	id=${new%%$nl*}; touch_ $id; pend[$id]="800 go $1"
-	get "$(line $id)" workspace; [ "$v" = background ] || W win/$id/ctl "workspace background"
+	get "$(line $id)" background; [ "$v" = yes ] || W win/$id/ctl "workspace background"
 }
 boxed='com\.brave\.[A-Za-z]+|com\.google\.Chrome[A-Za-z]*|org\.chromium\.Chromium|io\.github\.ungoogled_software\.ungoogled_chromium|com\.microsoft\.Edge[A-Za-z]*|com\.vivaldi\.Vivaldi|net\.imput\.helium|com\.opera\.Opera'
 kin='brave|google-chrome|chrome|chromium|microsoft-edge|msedge|vivaldi|helium|opera'
@@ -550,7 +550,7 @@ one() { # the line $l
 		typed+=" $id" typedin[$id]=1; [ $verb = type ] && W win/$id/type "$rest$nl" || W win/$id/keys "$rest";;
 	go|tab|find|follow|fill|page|text|press|elements|tap|click|double|scroll) webact; c=$?; blind; return $c;;
 	start|browse|window) word; n=$w; word; k=$w; word; c=$rest
-		if [ -n "$bg" ] && [ $verb != start ]; then aside "$c" || return 1; name[$n]=$id; keep "$n" $id; echo "opened $n: window $id of the browser, on the workspace background"; return; fi
+		if [ -n "$bg" ] && [ $verb != start ]; then aside "$c" || return 1; name[$n]=$id; keep "$n" $id; get "$(line $id)" workspace; echo "opened $n: window $id of the browser, in the background: workspace $v"; return; fi
 		if [ $verb = start ]; then
 			[[ $c =~ ^(brave|google-chrome|chromium|firefox|zen|librewolf|microsoft-edge|vivaldi) ]] && browser "${BASH_REMATCH[1]}" && {
 				why="that browser is open already, window $id: tab $id ADDRESS, or for two pages side by side: window NAME WS CELL ADDRESS"; return 1; }
@@ -597,7 +597,8 @@ one() { # the line $l
 		[ -z "$n" ] || { W win/$n/ctl close && until_ 5 isgone $n && gone[$n]=1; }
 		f=$(cat "$t/o"); [ $c = 0 ] && [ -n "$f" ] || { why="exit status $c, output \"$f\" $(grep -v '^\[window' "$t/e"); the clipboard is as it was"; return 1; }
 		clip_ "$f";;
-	show) word; here_; W workspaces "$w" && until_ 3 showing "$w" || { why="workspace $w doesn't show. $why"; return 1; }; shown=$w;;
+	show) word; here_; [ "$w" != background ] || { w=$(windows | grep -m1 " background=yes ") || { why="nothing is in the background"; return 1; }; get "$w" workspace; w=$v; }
+		W workspaces "$w" && until_ 3 showing "$w" || { why="workspace $w doesn't show. $why"; return 1; }; shown=$w;;
 	esac
 }
 

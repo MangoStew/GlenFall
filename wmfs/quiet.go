@@ -31,14 +31,11 @@ func opener(prog []string, cmdline []byte, address string) []string {
 const quietly = `if wmfs_loud == nil then wmfs_loud = hl.get_config("misc.focus_on_activate") end hl.config({misc={focus_on_activate=false}})`
 const loudly = `if wmfs_loud ~= nil then hl.config({misc={focus_on_activate=wmfs_loud}}) wmfs_loud = nil end`
 
-// aside is the workspace for what the user wants done in the background.
-const aside = "background"
-
 // sendAside has the windows of a class that open now go there, without the
 // focus. A browser that runs opens its new window itself, so that a rule for the
 // command wouldn't do.
-func sendAside(class string) string {
-	return ` if wmfs_aside then wmfs_aside:set_enabled(false) end wmfs_aside = hl.window_rule({name="wmfs-background", match={class=` + quote(class) + `}, workspace="name:` + aside + ` silent", no_initial_focus=true}) wmfs_aside:set_enabled(true)`
+func sendAside(class, ws string) string {
+	return ` if wmfs_aside then wmfs_aside:set_enabled(false) end wmfs_aside = hl.window_rule({name="wmfs-background", match={class=` + quote(class) + `}, workspace=` + quote(space(ws)+" silent") + `, no_initial_focus=true}) wmfs_aside:set_enabled(true)`
 }
 
 // opened ends what openIn and RunAside began, with the last of them.
@@ -55,7 +52,7 @@ func (h *hypr) came(old []Win, long time.Duration) {
 	for end := time.Now().Add(long); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		l, err := h.Windows()
 		if err == nil && slices.ContainsFunc(l, func(w Win) bool {
-			return w.Workspace == aside && !slices.ContainsFunc(old, func(o Win) bool { return o.Key == w.Key })
+			return w.Background && !slices.ContainsFunc(old, func(o Win) bool { return o.Key == w.Key })
 		}) {
 			return
 		}
@@ -65,7 +62,11 @@ func (h *hypr) came(old []Win, long time.Duration) {
 var browsers = regexp.MustCompile(`(?i)brave|chrom|firefox|librewolf|zen|edge|vivaldi|ladybird|helium|browser`)
 
 func (h *hypr) RunAside(command string) error {
-	run := "d(p.exec_cmd(" + quote(command) + `, {workspace="name:` + aside + ` silent", no_initial_focus=true}))`
+	ws, err := h.unused()
+	if err != nil {
+		return err
+	}
+	run := "d(p.exec_cmd(" + quote(command) + `, {workspace=` + quote(space(ws)+" silent") + `, no_initial_focus=true}))`
 	if !browsers.MatchString(command) {
 		return h.lua(run)
 	}
@@ -78,7 +79,7 @@ func (h *hypr) RunAside(command string) error {
 		h.came(old, 15*time.Second)
 		h.opened()
 	}()
-	return h.lua(sendAside("(?i).*("+browsers.String()[4:]+").*") + " " + run)
+	return h.lua(sendAside("(?i).*("+browsers.String()[4:]+").*", ws) + " " + run)
 }
 
 // openIn opens an address in a new tab of the browser w. The browser asks for
@@ -95,6 +96,12 @@ func (h *hypr) openIn(w Win, address string, aside_ bool) error {
 	if err != nil {
 		return err
 	}
+	ws := ""
+	if aside_ {
+		if ws, err = h.unused(); err != nil {
+			return err
+		}
+	}
 	l := opener(prog, line, address)
 	if aside_ {
 		l = slices.Insert(l, len(l)-1, "--new-window")
@@ -109,7 +116,7 @@ func (h *hypr) openIn(w Win, address string, aside_ bool) error {
 	old, _ := h.Windows()
 	how := quietly
 	if aside_ {
-		how += sendAside("^" + regexp.QuoteMeta(w.App) + "$")
+		how += sendAside("^"+regexp.QuoteMeta(w.App)+"$", ws)
 	}
 	if err := h.lua(how); err != nil {
 		h.opened()

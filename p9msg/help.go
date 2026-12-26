@@ -82,7 +82,7 @@ Messages for the desktop, as wmfs has them:
   do terminal                    a new terminal; do terminal background: unseen
   do view WORKSPACE              go there
   new COMMAND                    run it
-  background COMMAND             the same, its windows on the workspace background
+  background COMMAND             the same, its windows on a workspace that nobody uses
 
 For one window, by its number: p9msg -w win/3/ctl MESSAGE (p9msg -r win/README).
 The p9wm of Plan9Linux has others: p9msg -r README there.
