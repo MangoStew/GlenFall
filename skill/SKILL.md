@@ -7,6 +7,12 @@ hooks:
         - type: command
           command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" asked 2>/dev/null || true'
           timeout: 5
+  PreToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/slow" --hook 2>/dev/null || true'
+          timeout: 5
   PostToolUse:
     - matcher: Bash
       hooks:
@@ -61,6 +67,9 @@ speak they see it on the screen while you work.
   workspace, and the last line of the job is a `notify`. Begin every `batch` for it with the line `background`. See "In the background" below.
 - Commands that change or make something, or whose output they asked for: in a terminal that stays (`open`, or `type` into
   one that is there), not by `sh`, which closes its terminal at once. `sh` and `look 'COMMAND'` are for looking things up.
+- **What installs, downloads, updates, builds or otherwise takes more than some seconds runs in a terminal that they see**, from its first moment:
+  `open NAME . - COMMAND`, `wait 570s NAME`, `close NAME`. Never by `sh`, `look` or your own Bash, never quietly (`-q`, `>/dev/null`, `&`): its progress is what
+  they want to see. Say in the same turn what runs and about how big it is, if you know. In the background: the same, on its workspace.
 - Use the program they would: the browser's window, not curl or yt-dlp; the form, not its file.
 - **Search in the browser, always**: whatever you have to look up on the web, also only for yourself (the newest video, an
   address, a version, how to do something). Not by the WebSearch or WebFetch tools, curl or yt-dlp, unless they ask for that.
@@ -135,15 +144,16 @@ notification that takes them to the terminal, and goes on once it is typed. They
 `notify song The Final Countdown plays (workspace 9)`, or with what failed; also when you have a question. `show background`, in a batch
 without that line, if they ask to see it. A song that plays in their own window: `media pause` only if they asked for another.
 
-## Is it installed? Also as a Flatpak
+## Is it installed, and how is it installed?
 
-**Never say that a program isn't there before you have looked for its Flatpak too.** `start steam . - steam` finds
-it by itself: if there is no such command it starts the Flatpak of that name, or says what is there like it. Elsewhere (`open`,
-`sh`): `flatpak list --app --columns=application,name`, then `flatpak run com.valvesoftware.Steam`. The settings and files of
-a Flatpak are in `~/.var/app/ID/`. To install what the system's packages don't have: `flatpak search NAME`, then
-`open inst . - flatpak install -y flathub ID`. Say which of both it is if they might care.
+    p9msg script where godot
 
-## Install something; passwords
+**One command, 2 seconds, and the only one for this**: is it here (command, menu, Flatpak), and the line that starts it; if not, how to install it on this machine,
+the best way first, as lines for a `batch`. Use the first unless they said otherwise. No `which`, `find`, `pacman -Ss`, `flatpak search` or web search before it,
+and **never say that a program isn't there without it**. They ask to open something that isn't installed: ask in one sentence whether to install it; they
+ask to install it: do it at once. The files of a Flatpak are in `~/.var/app/ID/`.
+
+## Install, download, build; passwords
 
     p9msg script batch <<'EOF'
     open inst . - omarchy-install-browser brave

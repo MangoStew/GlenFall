@@ -11,6 +11,7 @@ while [ $# -gt 0 ]; do case $1 in
 	-*) echo "look: no option $1; look ['COMMAND'] [-n LINES] [-w 'N N']" >&2; exit 2;;
 	*) cmd+="${cmd:+ }$1"; shift;;
 esac; done
+[ -z "$cmd" ] || { w=$(python3 "$(dirname "$0")/slow" "$cmd" 2>/dev/null) && { echo "look: $w" >&2; exit 2; }; }
 export P9BACKGROUND=1 # the command's terminal is unseen, and closed again
 t=$(mktemp -d) || exit 1; trap 'rm -rf "$t"' EXIT
 pics=${WMFS_LOOK:-/tmp/look}; mkdir -p $pics; rc=0

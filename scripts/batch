@@ -243,7 +243,7 @@ start() { # NAME WS CELL COMMAND: a program with a window of its own
 	until_ 3 newids 1 || for k in 17 0; do # what does it say?
 		plain "tail -n 5 /tmp/start$sl.log"; b=$(p9msg run "$p" 2>"$t/e"); a=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e"); [ -z "$a" ] || { W win/$a/ctl close; until_ 5 isgone $a; }
 		[ $k != 0 ] && [[ $b != *"ended with status"* ]] && until_ $k newids 1 && break
-		[[ $k != 0 && $b != *"ended with status"* ]] || { why="no window came$([[ $b == *"ended with status"* ]] || echo " in 20 s, but it runs: it may take longer (look, then)"). It said: ${b:-nothing}"; return 1; }; done
+		[[ $k != 0 && $b != *"ended with status"* ]] || { why="no window came$([[ $b == *"ended with status"* ]] || echo " in 20 s, but it runs: it may take longer (look, then)"). It said: ${b:-nothing}"; [[ $b != *"no such command"* ]] || why+="$nl$(python3 "$here/where" "${4%% *}" 2>/dev/null)"; return 1; }; done
 	id=${new%%$nl*}; name[$n]=$id; keep "$n" $id; touch_ $id; echo "opened $n: window $id"
 	[ "$w" = . ] && [ "$c" = - ] || [ -n "$bg" ] || place $id "$w" "$c" || return 1
 	pend[$id]="800 start"
@@ -440,7 +440,8 @@ for l in "${L[@]}"; do
 		esac
 		[ $verb = shot ] && [[ ! $rest =~ \.(jpg|png)$ ]] && { why="FILE must end in .jpg or .png"; no; };;
 	restart|reopen|wait|page|elements) word && { [[ $verb = restart || $verb = reopen ]] || secs || :; } && find_ "$w" || { why=${why:-"$verb which window?"}; no; };;
-	sh|clip|clipsh) [ -n "$rest" ] || { why="$verb what?"; no; };;
+	sh|clip|clipsh) [ -n "$rest" ] || { why="$verb what?"; no; }
+		[ $verb = clip ] || { w=$(python3 "$here/slow" "$rest" 2>/dev/null) && { why=$w; no; }; };;
 	media) [[ $rest =~ ^((pause|play|toggle|next|previous|stop)(\ .+)?)?$ ]] || { why="media, or media pause|play|toggle|next|previous|stop [PLAYER]"; no; };;
 	notify) { word && n=$w && [ -n "$rest" ]; } || { why="notify WIN TEXT, or notify - TEXT"; no; continue; }; [ "$n" = - ] || find_ "$n" || no;;
 	show) word || { why="show which workspace?"; no; };;

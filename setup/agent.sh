@@ -18,7 +18,7 @@ install)
 	done
 	sed 's/^The desktop is another machine: .*/The desktop is that of this machine./' "$here/skill/SKILL.md" >"$HOME/.claude/skills/wmfs/SKILL.md"
 	XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config} python3 "$scripts/learn" -r # what was found before
-	echo "installed: the skill wmfs, and look, batch, form, voice, speech, swarm and learn in $scripts";;
+	echo "installed: the skill wmfs, and look, batch, form, voice, speech, swarm, learn, slow and where in $scripts";;
 ssh)
 	shift; T=$(mktemp -d); s=
 	trap '[ -z "$s" ] || kill $s 2>/dev/null; rm -rf "$T"' EXIT

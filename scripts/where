@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""where NAME...: is this program here, and how is it started; if not, how is it installed.
+
+Asks all at once, in a second or two: commands, the menu, Flatpaks, what was learned, and then
+the system's packages, the AUR and Flathub. Says the lines for p9msg script batch.
+"""
+import concurrent.futures, glob, json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
+
+here = os.path.dirname(os.path.abspath(__file__))
+DATA = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"),
+        os.path.expanduser("~/.local/share/flatpak/exports/share"), "/var/lib/flatpak/exports/share"]
+
+
+def run(*a, secs=8):
+    if not shutil.which(a[0]):
+        return ""
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=secs, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def flat(s):
+    return re.sub(r"[^a-z0-9]", "", s.lower())
+
+
+def like(name, *what):
+    """How well: 3 the same, 2 a word of it or it begins so, 0 no."""
+    n, best = flat(name), 0
+    for w in filter(None, what):
+        if flat(w) == n:
+            return 3
+        if flat(w).startswith(n) and len(n) > 2 or n in map(flat, re.split(r"[\s._-]+", w)):
+            best = 2
+    return best
+
+
+def commands(name):
+    l = {}
+    for d in os.environ.get("PATH", "").split(":"):
+        try:
+            for f in os.listdir(d):
+                if like(name, f) and not f.startswith(".") and os.access(d + "/" + f, os.X_OK):
+                    l.setdefault(f, like(name, f))
+        except OSError:
+            pass
+    return sorted(((n, c) for c, n in l.items()), key=lambda x: (-x[0], len(x[1])))
+
+
+def menu(name):
+    l, seen = [], set()
+    for d in DATA:
+        for f in glob.glob(d + "/applications/**/*.desktop", recursive=True):
+            i = os.path.basename(f)[:-8]
+            if i in seen:
+                continue
+            seen.add(i)
+            try:
+                s = open(f, errors="replace").read().partition("\n[Desktop Action")[0]
+            except OSError:
+                continue
+            k = dict(re.findall(r"(?m)^(Name|Exec|NoDisplay)=(.*)$", s))
+            run_ = re.sub(r"\s*(@@u?|%[a-zA-Z])", "", k.get("Exec", "")).strip()
+            m = re.match(r"(?:\S*/)?flatpak run .*?([\w-]+(?:\.[\w-]+){2,})", run_)
+            if m:
+                run_ = "flatpak run " + m[1]
+            n = like(name, k.get("Name"), i, i.split(".")[-1])
+            if n and run_ and k.get("NoDisplay") != "true":
+                l.append((n, k.get("Name", i), run_))
+    return sorted(l, key=lambda x: (-x[0], len(x[1])))
+
+
+def flatpaks(name):
+    return [f"flatpak run {i}" for l in run("flatpak", "list", "--app", "--columns=application,name").splitlines() for i, _, n in [l.partition("\t")] if like(name, n, i.split(".")[-1])]
+
+
+def field(s, k):
+    m = re.search(rf"(?m)^{k}\s*: (.*)$", s)
+    return m[1].strip() if m else ""
+
+
+def pacman(name):
+    add = "omarchy-pkg-add" if shutil.which("omarchy-pkg-add") else "sudo pacman -S --needed --noconfirm"
+    n = re.sub(r"\s+", "-", name.lower())
+    s = run("pacman", "-Si", n)
+    if s:
+        return [(3, f"{add} {field(s, 'Name')}", f"{field(s, 'Repository')}, {field(s, 'Version')}, {field(s, 'Download Size')} to fetch: {field(s, 'Description')}")]
+    l = re.findall(r"(?m)^(\S+)/(\S+) (\S+).*\n\s+(.*)", run("pacman", "-Ss", re.escape(n)))
+    return sorted(((like(name, p), f"{add} {p}", f"{r}, {v}: {d}") for r, p, v, d in l if like(name, p)), key=lambda x: (-x[0], len(x[1])))[:3]
+
+
+def aur(name):
+    if not shutil.which("pacman"):
+        return []
+    add = "omarchy-pkg-aur-add" if shutil.which("omarchy-pkg-aur-add") else "yay -S --needed --noconfirm" if shutil.which("yay") else "paru -S --needed --noconfirm" if shutil.which("paru") else ""
+    n = re.sub(r"\s+", "-", name.lower())
+    if not add:
+        return []
+    try:
+        q = "&".join("arg[]=" + urllib.parse.quote(x) for x in (n + "-bin", n))
+        l = web("https://aur.archlinux.org/rpc/v5/info?" + q)["results"]
+    except (OSError, ValueError, KeyError):
+        return []
+    l.sort(key=lambda x: (not x["Name"].endswith("-bin"), -x.get("NumVotes", 0)))  # -bin: nothing to build
+    return [(3, f"{add} {x['Name']}", f"AUR, made by users, {x.get('NumVotes', 0)} votes, {x['Version']}: {x.get('Description')}") for x in l[:2]]
+
+
+def web(url, data=None):
+    r = urllib.request.Request(url, data=data and json.dumps(data).encode(), headers={"User-Agent": "curl/8", "Content-Type": "application/json"})
+    with urllib.request.urlopen(r, timeout=5) as f:
+        return json.load(f)
+
+
+def flathub(name):  # flatpak search takes 8 s and more
+    if "flathub" not in run("flatpak", "remotes", "--columns=name").split():
+        return []
+    try:
+        l = [(like(name, h.get("name"), h["app_id"].split(".")[-1]), h) for h in web("https://flathub.org/api/v2/search", {"query": name})["hits"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    l = sorted((x for x in l if x[0]), key=lambda x: (-x[0], len(x[1]["name"])))[:2]
+    return [(n, f"flatpak install -y flathub {h['app_id']}", f"Flatpak: {h.get('summary')}") for n, h in l]
+
+
+def omarchy(name):
+    return [(3, c, "Omarchy's own way") for n, c in commands("omarchy-install-" + name) if n == 3]
+
+
+def packages(name):
+    if shutil.which("pacman"):
+        return []
+    n = re.sub(r"\s+", "-", name.lower())
+    for tool, ask, add in (("apt", ("apt-cache", "show", n), "sudo apt install -y"), ("dnf", ("dnf", "-q", "info", n), "sudo dnf install -y"), ("zypper", ("zypper", "-q", "info", n), "sudo zypper install -y")):
+        s = run(*ask)
+        if s and re.search(r"(?m)^(Package|Name)\s*:", s):
+            return [(3, f"{add} {n}", f"{tool}'s, {field(s, 'Version')}")]
+    return []
+
+
+def where(name, pool):
+    known = [m[2] for l in run(sys.executable, here + "/learn").splitlines() for m in [re.match(r"- (.+?) = (.+)", l)] if m and like(name, m[1]) == 3]
+    asked = [pool.submit(f, name) for f in (omarchy, pacman, packages, aur, flathub)]  # already, while the rest is looked at
+    fl = pool.submit(flatpaks, name)
+    c, m, f = commands(name), menu(name), fl.result()
+    exact = [x for n, x in c if n == 3]
+    ways = [("learned before", x) for x in known] + [("a command", x) for x in exact[:2]] + [(f'in the menu as "{n}"', x) for s, n, x in m if s == 3][:2] + [("a Flatpak", x) for x in f[:2]]
+    seen, best = set(), []
+    for w, x in ways:
+        if x not in seen:
+            seen.add(x)
+            best.append((w, x))
+    near = [x for _, x in c if x not in exact][:5] + [f'"{n}": {x}' for s, n, x in m if s < 3][:3]
+    short = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "app"
+    if best:
+        print(f"{name}: installed. Start it:  start {short} . - {best[0][1]}")
+        for w, x in best:
+            print(f"   {x}   ({w})")
+        if not known and not exact:  # not what one would guess: nobody has to ask again
+            run(sys.executable, here + "/learn", f"{name} = {best[0][1]}")
+        return 0
+    print(f"{name}: NOT installed: no command, nothing in the menu, no Flatpak" + (f". Like it: {'; '.join(near)}" if near else "."))
+    concurrent.futures.wait(asked[:3])
+    sure = any(x[0] == 3 for a in asked[:3] for x in a.result())
+    concurrent.futures.wait(asked, timeout=1 if sure else 6)
+    l = sorted((x for a in asked if a.done() for x in a.result()), key=lambda x: -x[0])
+    if not l:
+        print("   and no package of that name either, here, in the AUR or on Flathub. Another name? Else search the web, in the browser.")
+        return 1
+    print("To install it, the best first:")
+    for _, x, d in l:
+        print(f"   {x}   ({d[:150]})")
+    print(f"In one batch, its Bash call with a timeout of 600000:\n   open inst . - {l[0][1]}\n   wait 570s inst\n   close inst\nThen: p9msg script where {short}   (it says how to start it)")
+    return 1
+
+
+if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+    sys.exit(__doc__)
+with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    rc = max([where(n, pool) for n in sys.argv[1:]])
+    sys.stdout.flush()
+    pool.shutdown(wait=False, cancel_futures=True)
+    os._exit(rc)

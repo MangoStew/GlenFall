@@ -287,3 +287,8 @@ pages, and =fill= and =find= where there is no field of that name.
 
 =learn=: what had to be searched for is kept for the next Claude. As a rule in the skill alone, Haiku read it and didn't do it (1 try). With a reminder in the output of the search itself (=look=, =batch=, and a hook
 for its own commands) it did: a script four folders deep took the first one 3 searches and 15.5 s, the next two, new sessions, none: 9.9 and 7.5 s. One try, headless.
+
+=where=, =slow=: "it took like a minute to figure out that Godot was not installed and how to install it" (the user). =where NAME= asks everything at once: 1.1 to 1.8 s for a program that isn't here, 0.25 s for one that is.
+=flatpak search= alone took 8 s, so Flathub is asked by its web API. Haiku, headless, pacman and the installer played by scripts: "Install Godot and open it" in 19 s, one command to find out; "Open Blender" in 5.5 s,
+to the question whether to install it. One try each. Not tried: a real pacman, a real install, apt, dnf, zypper.
+=slow= knows commands by their names: a script that downloads something inside isn't noticed.

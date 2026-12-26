@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""slow COMMAND: does it install, download, update or build something? Then it says so, with
+status 0: such a thing runs in a terminal that the user sees. slow --hook: the same for a
+command that Claude is about to run by itself (a PreToolUse hook), which is refused then."""
+import json, re, sys
+
+AT = r"""(?:^|[;&|(`'"\n]|\$\(|\bthen\s|\bdo\s)\s*(?:sudo\s+(?:-\S+\s+)*|env\s+|time\s+|nice\s+)*(?:\w+=\S*\s+)*"""
+WHAT = r"""(?:
+  (?:pacman|yay|paru)\s+(?:-S(?![si])\w*|-U)\b | (?:yay|paru)\s*$
+| omarchy-(?:install|update|pkg-add|pkg-aur-add|upgrade)\S*
+| flatpak\s+(?:\S+\s+)*?(?:install|update|upgrade)\b
+| (?:apt|apt-get|dnf|zypper|brew|snap|nix-env|guix|mise|rustup|uv|pipx|pip3?|gem|cargo|go|npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:install|add|ci|i|update|upgrade|build|sync|get|pull|use)\b
+| (?:python3?\s+-m\s+pip\s+install|makepkg|make|ninja|cmake\s+--build|docker\s+(?:pull|build)|podman\s+(?:pull|build)|ollama\s+pull)\b
+| git\s+(?:-\S+\s+)*(?:clone|submodule\s+update)\b
+| (?:wget|aria2c|yt-dlp|rsync|scp)\s
+| curl\b[^;&\n]*?(?:\s-\w*[oO]\b|\s--output\b|\s--remote-name|\|\s*(?:sudo\s+)?(?:ba|z)?sh\b)(?!\s*(?:/dev/null|-(?:\s|$)))
+)"""
+SAY = "that installs, downloads, updates or builds: do it where the user sees it, in a terminal of its own. In p9msg script batch:  open NAME . - COMMAND  then  wait 570s NAME  then  close NAME"
+
+
+def slow(c):
+    return not re.search(r"\s--(?:help|version)\b", c) and re.search(AT + WHAT, c, re.X)
+
+
+if sys.argv[1:] == ["--hook"]:
+    try:
+        c = json.load(sys.stdin)["tool_input"]["command"]
+    except (ValueError, KeyError, TypeError):
+        sys.exit()
+    if "p9msg script" not in c and slow(c):
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": SAY}}))
+elif slow(" ".join(sys.argv[1:])):
+    print(SAY)
+else:
+    sys.exit(1)
