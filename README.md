@@ -77,7 +77,12 @@ p9msg -r README                           # all the files
 So any agent or script can use it, not only Claude. For whole jobs there are scripts: `p9msg script batch -h`.
 
 **Whoever can open these files can do what you can on your desktop.** The socket is in
-`$XDG_RUNTIME_DIR/p9/srv`, which only you can enter. Claude Code asks before it runs commands, unless you allowed them.
+`$XDG_RUNTIME_DIR/p9/srv`, which only you can enter.
+
+**The Claude that you talk to doesn't ask before it does something.** Right Alt starts it in `~/.cache/glenfall`, and
+`~/.config/wmfs/claude.json` allows it all commands and files, as nobody wants to walk to a terminal to say yes. It reads web pages, and
+a page can try to talk it into something. If you want to be asked, take the names out of `"allow"` in that file; updates leave it alone.
+A `claude` that you start elsewhere asks as always.
 
 ## With Plan9Linux
 

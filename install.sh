@@ -42,7 +42,8 @@ if [ -n "$remove" ]; then
 	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	for f in batch form look voice; do rm -f "$conf/p9wm/scripts/$f"; done
-	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua"
+	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json"
+	c=${XDG_CACHE_HOME:-$HOME/.cache}/glenfall; rm -f "$c/.claude/settings.json"; rmdir "$c/.claude" "$c" 2>/dev/null || : # what Claude made there stays
 	! have quickshell || quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
 	rm -rf "$conf/wmfs/overlay"
 	rmdir "$HOME/.claude/skills/wmfs" "$conf/wmfs" "$conf/p9wm/scripts" "$conf/p9wm" 2>/dev/null || :
@@ -144,7 +145,10 @@ if [ -n "$voice" ]; then
 	if [ -z "${WMFS_TEST:-}" ] && ! systemctl --user is-enabled -q voxtype.service 2>/dev/null; then
 		voxtype setup systemd </dev/null || echo "voxtype's service didn't start: voxtype setup systemd"
 	fi
-	mkdir -p "$conf/wmfs/overlay"; cp "$here/setup/voice.lua" "$conf/wmfs/"
+	mkdir -p "$conf/wmfs/overlay"
+	if [ ! -e "$conf/wmfs/claude.json" ]; then # yours to change: it is left as it is then
+		cp "$here/setup/claude.json" "$conf/wmfs/"; echo "$conf/wmfs/claude.json: the Claude that you talk to does everything without asking; delete the lines there if it should ask"; fi
+	cp "$here/setup/voice.lua" "$conf/wmfs/"
 	have quickshell || ! have pacman || packages quickshell || echo "no quickshell: answers show as notifications"
 	cmp -s "$here/overlay/shell.qml" "$conf/wmfs/overlay/shell.qml" || cp "$here/overlay/shell.qml" "$conf/wmfs/overlay/"
 	f=$conf/hypr/hyprland.lua; [ ! -e "$conf/hypr/bindings.lua" ] || f=$conf/hypr/bindings.lua

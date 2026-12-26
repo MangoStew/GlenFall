@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """voice: listens until you run it again, and sends each sentence, with Return,
 to the Claude that uses the skill wmfs, whatever has the focus. If no Claude is
-open it starts one with that skill (haiku; or VOICE_MODEL). A pause ends a sentence. Saying "stop listening" ends it too. voice WIN: to that window.
+open it starts one with that skill (haiku; or VOICE_MODEL), in ~/.cache/glenfall,
+with the permissions of ~/.config/wmfs/claude.json: all, unless you change that file. A pause ends a sentence. Saying "stop listening" ends it too. voice WIN: to that window.
 The speech stays on this machine: voxtype transcribes. While Claude asks for a
 permission nothing is sent: Return would say yes.
 
@@ -201,6 +202,20 @@ def answer(told):
         subprocess.run(["notify-send", "-a", "Claude", "-t", str(ms), "-h", "string:x-canonical-private-synchronous:voice", "--", "Claude", body], stderr=subprocess.DEVNULL, check=False)
 
 
+def room():
+    """Where Claude is started: a folder of its own, as it asks each time whether to trust the home folder."""
+    d = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "glenfall")
+    may = os.path.join(os.path.dirname(look), "claude.json")
+    os.makedirs(d + "/.claude", exist_ok=True)
+    if not os.path.exists(may):
+        return d, ""
+    try:  # for a claude that you start there yourself
+        os.symlink(may, d + "/.claude/settings.json")
+    except FileExistsError:
+        pass
+    return d, " --settings " + shlex.quote(may)
+
+
 def deliver(text):
     """To the Claude to talk to; if none is open one is started, with it."""
     with open(os.path.join(run, "wmfs-voice.lock"), "w") as lock:
@@ -213,7 +228,8 @@ def deliver(text):
         ask = shlex.quote("/wmfs " + text)
         if re.search(r"\bin (the )?background\b", text, re.I):
             os.environ["P9BACKGROUND"] = "1"  # Claude's own terminal too
-        p9("run", "-b", f"claude --model {os.environ.get('VOICE_MODEL', 'haiku')} {ask}")
+        there, may = room()
+        p9("run", "-b", f"cd {shlex.quote(there)} && claude{may} --model {os.environ.get('VOICE_MODEL', 'haiku')} {ask}")
         for _ in range(100):
             time.sleep(0.1)
             if claude():
