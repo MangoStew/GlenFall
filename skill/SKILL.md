@@ -124,6 +124,13 @@ there is none; `tab WIN ADDRESS` in that window, where several are open or they 
 runs, and don't `go` in a tab that is theirs: that loses their page. `close web` closes only your tab. For two pages side
 by side: `window NAME WS CELL ADDRESS`. A browser they named that isn't open: `start web . - brave example.org`.
 
+**A browser always starts with `--force-renderer-accessibility`**: without it Chromium, Brave and Chrome don't tell what is in
+their pages, and you would be guessing by pictures. `browse` and `start` add it by themselves; add it yourself wherever else
+you start one (`open`, `sh`, a script, a .desktop file). If `look` or `batch` says that a browser's pages can't be read, it
+runs without it, and a new tab or window doesn't help. Stop there; don't try pictures, `tap` or keys instead. Ask the user in one
+sentence: "May I restart your browser so that I can read its pages? Your tabs come back; text typed in them doesn't."
+After their yes: `reopen WIN` in a batch, and go on. Never without it, and never by `close` or kill.
+
 To search: `browse web . - google.com/search?q=two+words`, on a site that has its own search there
 (`youtube.com/results?search_query=two+words`); then `page web REGEXP` for the results by name, and `follow web TITLE` to open one.
 Search again: `tab web ADDRESS`; `go` (same tab), `fill`, `find`, `click` and `keys` take

@@ -109,7 +109,9 @@ win/N/elements     its buttons, fields, links, menus, one a line: NUMBER ROLE
                    window may be covered or hidden. A field gets the cursor: then
                    write to type. how=tap: only a tap does (below). how=off: it
                    is grey. What came of it: read again, or take a picture.
-                   Chromium has none without --force-renderer-accessibility
+                   Chromium and its kin tell their pages only if started with
+                   --force-renderer-accessibility: new adds that by itself. One
+                   that runs without it has pages=untold in windows; see reopen
 win/N/ctl          write one of these:
     fit X Y W H       move and size it so that it fills that with its title bar
                       and border: for halves, corners, grids, the usable part
@@ -124,6 +126,9 @@ win/N/ctl          write one of these:
                       the screen stay; of more windows of one browser it takes
                       the one used last
     window ADDRESS    the same in a new window, on the workspace background
+    reopen            a browser with pages=untold: end it and start it again so
+                      that it tells, with its tabs. What is typed in a page, and
+                      private windows, are lost: ask the user first
     notify TEXT       a notification; a click on it shows this window
     ask TEXT          the same, but it stays till it is clicked or taken back by
     unnotify          this
@@ -154,7 +159,7 @@ var verbs = map[string]struct { // but fit, which is place for a host
 	n     int
 	words []string // nil: none; "" among them: it may be left out
 }{
-	"fit": {n: 4}, "place": {n: 4}, "move": {n: 2}, "size": {n: 2}, "focus": {}, "borrow": {}, "return": {}, "open": {words: []string{"*"}}, "window": {words: []string{"*"}}, "notify": {words: []string{"*"}}, "ask": {words: []string{"*"}}, "unnotify": {}, "top": {}, "bottom": {}, "hide": {}, "show": {},
+	"fit": {n: 4}, "place": {n: 4}, "move": {n: 2}, "size": {n: 2}, "focus": {}, "borrow": {}, "return": {}, "open": {words: []string{"*"}}, "window": {words: []string{"*"}}, "notify": {words: []string{"*"}}, "ask": {words: []string{"*"}}, "unnotify": {}, "reopen": {}, "top": {}, "bottom": {}, "hide": {}, "show": {},
 	"close": {}, "tile": {}, "float": {}, "fullscreen": {words: []string{"on", "off"}}, "workspace": {words: []string{"*"}},
 	"click": {n: 2, words: []string{"", "left", "right", "middle"}}, "tap": {n: 2, words: []string{"", "left", "right", "middle"}}, "double": {n: 2}, "scroll": {n: 3},
 }
@@ -265,8 +270,12 @@ func yes(b bool) string {
 }
 
 func (d *desk) line(w Win) string {
-	return fmt.Sprintf("id=%d title=%q app=%q x=%d y=%d w=%d h=%d focused=%s visible=%s hidden=%s workspace=%q floating=%s fullscreen=%s frame=%d,%d,%d,%d pid=%d\n",
-		d.id(w.Key), w.Title, w.App, w.X, w.Y, w.W, w.H, yes(w.Focused), yes(w.Visible), yes(w.Hidden), w.Workspace, yes(w.Floating), yes(w.Full), w.Frame[0], w.Frame[1], w.Frame[2], w.Frame[3], w.Pid)
+	pages := ""
+	if w.untold() {
+		pages = " pages=untold"
+	}
+	return fmt.Sprintf("id=%d title=%q app=%q x=%d y=%d w=%d h=%d focused=%s visible=%s hidden=%s workspace=%q floating=%s fullscreen=%s frame=%d,%d,%d,%d%s pid=%d\n",
+		d.id(w.Key), w.Title, w.App, w.X, w.Y, w.W, w.H, yes(w.Focused), yes(w.Visible), yes(w.Hidden), w.Workspace, yes(w.Floating), yes(w.Full), w.Frame[0], w.Frame[1], w.Frame[2], w.Frame[3], pages, w.Pid)
 }
 
 func (d *desk) windows() (string, error) {
@@ -520,11 +529,13 @@ func (d *desk) dir(id string) srv9p.Node {
 					err = d.notify(word, w, verb == "ask")
 				case "unnotify":
 					err = d.unnotify(*w)
+				case "reopen":
+					err = d.reopen(*w)
 				}
 				if err != nil {
 					return err
 				}
-				if strings.HasSuffix(verb, "notify") || verb == "ask" {
+				if strings.HasSuffix(verb, "notify") || verb == "ask" || verb == "reopen" {
 					continue
 				}
 				if verb == "fit" {
@@ -695,7 +706,7 @@ func (d *desk) tree() srv9p.Node {
 			if m = strings.TrimSpace(m); m == "" {
 				return errors.New("no command")
 			}
-			return d.host.Run(m)
+			return d.host.Run(telling(m))
 		}),
 		d.written("ctl", about("write \"do terminal\" or \"new COMMAND\" here; for windows: win/N/ctl\n"), func(m string) error {
 			switch what, rest, _ := strings.Cut(strings.TrimSpace(m), " "); {
@@ -704,11 +715,11 @@ func (d *desk) tree() srv9p.Node {
 			case what == "do" && rest == "terminal background":
 				return d.host.RunAside(d.open)
 			case what == "background" && rest != "":
-				return d.host.RunAside(rest)
+				return d.host.RunAside(telling(rest))
 			case what == "do" && strings.HasPrefix(rest, "view "):
 				return d.host.GoTo(strings.TrimSpace(rest[5:]))
 			case what == "new" && rest != "":
-				return d.host.Run(rest)
+				return d.host.Run(telling(rest))
 			}
 			return errors.New("only: do terminal [background], do view WORKSPACE, new COMMAND, background COMMAND. Windows have their own: win/README")
 		}),

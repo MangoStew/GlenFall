@@ -4,7 +4,6 @@ package main
 // in the background, and players by MPRIS. And the focus lent, to be given back.
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -21,8 +20,7 @@ import (
 // the same program, with the same profile.
 func opener(exe string, cmdline []byte, address string) []string {
 	l := []string{strings.TrimSuffix(exe, " (deleted)")} // it was updated since
-	for i, a := range bytes.Split(cmdline, []byte{0}) {
-		s := string(a)
+	for i, s := range words(cmdline) {
 		if i > 0 && (strings.HasPrefix(s, "--user-data-dir=") || strings.HasPrefix(s, "--profile-directory=") || s == "--no-sandbox") {
 			l = append(l, s)
 		}

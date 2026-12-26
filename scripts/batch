@@ -32,6 +32,8 @@ browse NAME WS CELL ADDRESS     a new tab in the browser that is open (the one i
 tab WIN ADDRESS                 a new tab in that browser window
 window NAME WS CELL ADDRESS     a second window of the browser that is open, for two pages side by side
 start NAME WS CELL COMMAND      any other program with a window of its own
+reopen WIN                      end that browser and start it again so that its pages can be read (pages=untold), with its
+                                tabs; ask the user first: what is typed in pages is lost
 go WIN ADDRESS                  in a browser window
 page WIN [REGEXP]               the text of its page, or only the lines like it
 follow WIN TEXT                 the link or button with that text (the first that is one)
@@ -280,6 +282,19 @@ aside() { # ADDRESS: a browser window in the background -> id
 	id=${new%%$nl*}; touch_ $id; pend[$id]="800 go $1"
 	get "$(line $id)" workspace; [ "$v" = background ] || W win/$id/ctl "workspace background"
 }
+kin='brave|google-chrome|chrome|chromium|microsoft-edge|msedge|vivaldi|helium|opera'
+tells() { # COMMAND, with what makes a browser tell its pages; wmfs does it for new, but not in here
+	local f=--force-renderer-accessibility c=$1
+	if [[ $c != *"$f"* ]]; then
+		if [[ $c =~ ^(([^[:space:]]*/)?($kin)[A-Za-z0-9_-]*)([[:space:]].*)?$ ]]; then c="${BASH_REMATCH[1]} $f${BASH_REMATCH[4]}"
+		elif [[ $c =~ ^(omarchy-launch-browser)(\ .*)?$ ]]; then c="${BASH_REMATCH[1]} \$(xdg-settings get default-web-browser | grep -qiE 'brave|chrom|edge|vivaldi|helium|opera' && echo $f)${BASH_REMATCH[2]}"; fi
+	fi
+	printf %s "$c"
+}
+blind() { # window $id: is it a browser that doesn't tell its pages?
+	[[ $warn != *"can't be read"* ]] && get "$(line $id)" pages && [ "$v" = untold ] || return 0
+	warn+="the browser of window $id was started without --force-renderer-accessibility: its pages can't be read, nor pressed by name. Don't go on by pictures: ask the user whether you may restart it (its tabs come back, what is typed in pages doesn't), then: reopen $id. "
+}
 webact() { # what the line $l says, for the verbs of windows that aren't terminals
 	local v1=$verb c1; word; n=$w; c1=${rest%%$nl*}; find_ "$n" || return 1; touch_ $id
 	isterm $id && [[ $v1 != click && $v1 != double && $v1 != scroll && $v1 != text && $v1 != tap ]] && { why="window $id is a terminal; $v1 is for a browser"; return 1; }
@@ -355,7 +370,7 @@ for l in "${L[@]}"; do
 		scroll) [[ $rest =~ ^-?[0-9]+$ ]] || { why="scroll WIN N, notches down, or -N up"; no; };;
 		esac
 		[ $verb = shot ] && [[ ! $rest =~ \.(jpg|png)$ ]] && { why="FILE must end in .jpg or .png"; no; };;
-	restart|wait|page|elements) word && { [ $verb = restart ] || secs || :; } && find_ "$w" || { why=${why:-"$verb which window?"}; no; };;
+	restart|reopen|wait|page|elements) word && { [[ $verb = restart || $verb = reopen ]] || secs || :; } && find_ "$w" || { why=${why:-"$verb which window?"}; no; };;
 	sh|clip|clipsh) [ -n "$rest" ] || { why="$verb what?"; no; };;
 	media) [[ $rest =~ ^((pause|play|toggle|next|previous|stop)(\ .+)?)?$ ]] || { why="media, or media pause|play|toggle|next|previous|stop [PLAYER]"; no; };;
 	notify) { word && n=$w && [ -n "$rest" ]; } || { why="notify WIN TEXT, or notify - TEXT"; no; continue; }; [ "$n" = - ] || find_ "$n" || no;;
@@ -523,7 +538,7 @@ one() { # the line $l
 		! theirs $id || return 1
 		isterm $id || { rest=$c; webact; return; }
 		typed+=" $id" typedin[$id]=1; [ $verb = type ] && W win/$id/type "$rest$nl" || W win/$id/keys "$rest";;
-	go|tab|find|follow|fill|page|text|press|elements|tap|click|double|scroll) webact;;
+	go|tab|find|follow|fill|page|text|press|elements|tap|click|double|scroll) webact; c=$?; blind; return $c;;
 	start|browse|window) word; n=$w; word; k=$w; word; c=$rest
 		if [ -n "$bg" ] && [ $verb != start ]; then aside "$c" || return 1; name[$n]=$id; keep "$n" $id; echo "opened $n: window $id of the browser, on the workspace background"; return; fi
 		if [ $verb = start ]; then
@@ -535,10 +550,13 @@ one() { # the line $l
 				id=${new%%$nl*}; name[$n]=$id; keep "$n" $id; touch_ $id; echo "opened $n: window $id, of the browser that was open"; sleep 0.3
 				focus $id && goto_ "$c" || return 1; pend[$id]="800 go $c"
 			else touch_ $id; tab_ $id "$c" || return 1; name[$n]=$id; keep "$n" $id; echo "opened $n: a new tab in the browser that was open, window $id"; fi
-			[ "$k" = . ] && [ "$w" = - ] || place $id "$k" "$w"; return
+			blind; [ "$k" = . ] && [ "$w" = - ] || place $id "$k" "$w"; return
 		fi
 		[ $verb = start ] || { addr "$c"; [[ $u != '~'* ]] || u=file://\$HOME${u#?}; u=${u//\"/%22}; u=${u//\`/%60}; [[ $u == *'$HOME'* ]] || u=${u//\$/%24}; c="omarchy-launch-browser --new-window \"$u\""; }
-		start "$n" "$k" "$w" "$c";;
+		start "$n" "$k" "$w" "$(tells "$c")";;
+	reopen) word; [ -z "$bg" ] && find_ "$w" || { why=${why:-"not in the background: it is the user's browser"}; return 1; }; n=$w; old=$(ids); a=$id
+		W win/$id/ctl reopen && until_ 25 newids 1 || { why="the browser didn't come back. $why"; return 1; }
+		gone[$a]=1; unset "pend[$a]"; id=${new%%$nl*}; name[$n]=$id; [[ $n =~ ^[0-9]+$ ]] || keep "$n" $id; touch_ $id; pend[$id]="800 reopen"; echo "the browser was started again: window $id";;
 	restart) word; find_ "$w" || return 1; ! theirs $id || return 1; touch_ $id; typedin[$id]=
 		cmdof $id || { why="window $id has no shell that tells its command"; return 1; }
 		c=${rest:-$cmd}; [ -n "$c" ] || { why="nothing was run in window $id"; return 1; }

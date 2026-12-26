@@ -58,6 +58,7 @@ while IFS= read -r l; do
 	f title; title=$v; f app; app=$v; f workspace; h="$id ws$v"; f x; h+=" $v"; f y; h+=",$v"; f w; h+=" $v"; f h; h+="x$v"
 	f floating; [ "$v" = yes ] && h+=" floating" || h+=" tiled"
 	f hidden; [ "$v" = yes ] && h+=" HIDDEN"; f focused; [ "$v" = yes ] && h+=" focused"
+	f pages; blind=; [ "$v" != untold ] || blind="   its pages can't be read or pressed by name: it was started without --force-renderer-accessibility. Ask the user whether you may restart it, then batch: reopen $id"
 	if [ -e "$t/$id.t" ]; then
 		[[ -z $title || $title == *@*:* ]] || h+=" \"$title\""
 		c=$(cat "$t/$id.c"); st='?' s='?'
@@ -81,7 +82,7 @@ while IFS= read -r l; do
 			if (m<=n+1) for(i=1;i<=m;i++) print a[i]
 			else { k=n>8?3:1; for(i=1;i<=k;i++) print a[i]; print "   ... " m-n " lines ..."; for(i=m-n+k+1;i<=m;i++) print a[i] } }' | cut -c1-160
 	elif [ -s "$pics/$id.jpg" ]; then
-		echo "== $h $app \"$title\": picture $pics/$id.jpg (Read it)"
+		echo "== $h $app \"$title\": picture $pics/$id.jpg (Read it)"; [ -z "$blind" ] || echo "$blind"
 		[ ! -s "$t/$id.el" ] || { echo "   to press by name (batch: press $id NAME):"
 			grep -v ' ""\| unseen' "$t/$id.el" | sed 's/ x=[-0-9]* y=[-0-9]* w=[0-9]* h=[0-9]*//; s/ how=press//; s/^/   /' | head -n 25 | cut -c1-110
 			[ $(grep -c '' "$t/$id.el") -le 25 ] || echo "   ... $(grep -c '' "$t/$id.el") in all: batch: elements $id [REGEXP]"; }
