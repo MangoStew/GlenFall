@@ -38,6 +38,7 @@ if [ -n "$remove" ]; then
 	for f in "$HOME/.bashrc" "$conf/foot/foot.ini" "$conf/hypr/hyprland.lua"; do cut_ "$f" wmfs; done
 	for f in "$conf/hypr/hyprland.lua" "$conf/hypr/bindings.lua"; do cut_ "$f" wmfs-voice; done
 	for f in brave brave-origin chromium chrome; do cut_ "$conf/$f-flags.conf" wmfs; done
+	for f in "$HOME"/.var/app/*/config/*-flags.conf; do [ ! -e "$f" ] || cut_ "$f" wmfs; done
 	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	for f in batch form look voice; do rm -f "$conf/p9wm/scripts/$f"; done
@@ -103,9 +104,13 @@ say "Setting up"
 sh "$here/setup/setup.sh"
 sh "$here/setup/agent.sh" install
 # browsers tell the names of what is in a page only if they are asked to as they start
-for p in brave:brave brave-origin:brave-origin chromium:chromium google-chrome-stable:chrome; do
-	have "${p%%:*}" || continue
-	f=$conf/${p#*:}-flags.conf
+for p in brave:brave brave-origin:brave-origin chromium:chromium google-chrome-stable:chrome \
+	com.brave.Browser/brave com.google.Chrome/chrome org.chromium.Chromium/chromium; do
+	case $p in
+	*/*) [ -d "$HOME/.var/app/${p%%/*}" ] || flatpak info "${p%%/*}" >/dev/null 2>&1 || continue # a Flatpak has its own
+		mkdir -p "$HOME/.var/app/${p%%/*}/config"; f=$HOME/.var/app/${p%%/*}/config/${p#*/}-flags.conf;;
+	*) have "${p%%:*}" || continue; f=$conf/${p#*:}-flags.conf;;
+	esac
 	if grep -qs -e '^--force-renderer-accessibility' "$f"; then echo "$f: there already"; continue; fi
 	[ ! -s "$f" ] || [ -z "$(tail -c 1 "$f")" ] || echo >>"$f"
 	printf '# wmfs: buttons and links of pages are pressed by name\n--force-renderer-accessibility\n# wmfs.\n' >>"$f"; echo "$f: added (counts when that browser starts next)"

@@ -5,16 +5,20 @@ open it starts one with that skill (haiku; or VOICE_MODEL). A pause ends a sente
 The speech stays on this machine: voxtype transcribes. While Claude asks for a
 permission nothing is sent: Return would say yes.
 
+What Claude answers to something spoken shows for some seconds as a notification;
+the skill's hooks run "voice answer" for that, and "voice asked", which asks for short ones.
+
 voice hold ... voice said   the same for a key held down: hold begins, said ends
 
 -p SECONDS   how long a pause ends a sentence (0.7)
 -f FILE.wav  from a file instead of the microphone (16 kHz, mono), to try it
 """
-import argparse, array, collections, fcntl, math, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time, wave
+import argparse, array, collections, fcntl, json, math, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time, wave
 
 RATE, FRAME = 16000, 320  # 20 ms
 run = os.environ.get("XDG_RUNTIME_DIR") or sys.exit("voice: no XDG_RUNTIME_DIR")
 pidfile = os.path.join(run, "wmfs-voice.pid")
+spoken = os.path.join(run, "wmfs-spoken")  # there while an answer to what was said is due: the pid of that Claude, or 0
 
 
 def tell(text):
@@ -118,20 +122,63 @@ def claude():
                 up = stat(up)[1]
                 here = [l for l in lines if l.endswith(f" pid={up}")]
                 if len(here) == 1:
-                    found.append((int(pid) == used, "wmfs" in here[0], began, here[0]))
+                    found.append((int(pid) == used, "wmfs" in here[0], began, here[0], pid))
                     break
         except (OSError, ValueError):
             continue
-    return max(found)[3] if found else None
+    return max(found)[3:] if found else None
+
+
+def due(pid):
+    with open(spoken, "w") as f:
+        f.write(str(pid))
+
+
+def ours():
+    """Runs as a hook of the Claude that was spoken to, and it hasn't answered yet?"""
+    try:
+        to, pid = int(open(spoken).read()), os.getpid()
+        while to and pid > 1 and pid != to:
+            pid = stat(pid)[1]
+        return not to or pid == to
+    except (OSError, ValueError):
+        return False
+
+
+def brief(text, most=180):
+    """The first paragraph, without markup, and no more than fits."""
+    text = re.sub(r"(?s)```.*?```", "", text).strip()
+    text = re.sub(r"^(#[^\n]*\n+)+(?=\S)", "", text)  # a heading alone says nothing
+    text = re.split(r"\n\s*\n", text)[0]
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"(?m)^\s*(#+|[-*>]|\d+\.)\s+", "", text)
+    text = " ".join(re.sub(r"\*\*|__|`", "", text).split())
+    return text if len(text) <= most else text[:most].rsplit(" ", 1)[0].rstrip(" ,;:") + " …"
+
+
+def answer(told):
+    text = brief(told.get("last_assistant_message") or "")
+    when = os.stat(spoken).st_mtime
+    os.unlink(spoken)
+    try:
+        if os.stat("/tmp/look/notified").st_mtime > when:
+            return  # it has sent a notification itself
+    except OSError:
+        pass
+    if text:
+        ms = max(4000, min(10000, 2500 + 50 * len(text)))
+        body = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        subprocess.run(["notify-send", "-a", "Claude", "-t", str(ms), "-h", "string:x-canonical-private-synchronous:voice", "--", "Claude", body], stderr=subprocess.DEVNULL, check=False)
 
 
 def deliver(text):
     """To the Claude to talk to; if none is open one is started, with it."""
     with open(os.path.join(run, "wmfs-voice.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # what is said while it starts waits, and starts no other
-        line = claude()
-        if line:
-            return send(re.match(r"id=(\d+)", line)[1], text)
+        to = claude()
+        if to:
+            return send(re.match(r"id=(\d+)", to[0])[1], text, to[1])
+        due(0)
         ask = shlex.quote("/wmfs " + text)
         if re.search(r"\bin (the )?background\b", text, re.I):
             os.environ["P9BACKGROUND"] = "1"  # Claude's own terminal too
@@ -152,13 +199,14 @@ def asking(win):
     return any(re.search(r"^\W*❯\s*1\.|\bpassw(or)?d\b.*:\s*$|\[[yY]/[nN]\]\s*$", l) for l in last)
 
 
-def send(win, text):
+def send(win, text, pid=0):
     told = False
     while asking(win):
         if not told:
             tell(f"waits: that window asks something. Answer it there, then this is sent: {text}")
         told = True
         time.sleep(0.5)
+    due(pid)
     p9("-w", f"win/{win}/type", text)
     time.sleep(0.15)  # or Claude takes both for something pasted, and Return for a line break
     p9("-w", f"win/{win}/keys", "return")
@@ -182,11 +230,18 @@ def each(todo, win):
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("win", nargs="?", metavar="WIN|hold|said")
+ap.add_argument("win", nargs="?", metavar="WIN|hold|said|asked|answer")
 ap.add_argument("-p", type=float, default=0.7, dest="pause")
 ap.add_argument("-f", dest="file")
 args = ap.parse_args()
 
+if args.win in ("asked", "answer"):
+    told = json.load(sys.stdin)
+    if ours() and args.win == "answer":
+        answer(told)
+    elif ours():
+        print("(Spoken. Your last message shows as a notification for a few seconds: one short sentence, at most 15 words, only the result.)")
+    sys.exit(0)
 heard = os.path.join(run, "wmfs-said")
 if args.win == "hold":
     os.execvp("voxtype", ["voxtype", "record", "start", "--file=" + heard, "--no-auto-submit"])

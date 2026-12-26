@@ -21,6 +21,10 @@
   Brazilian layout, where that key has another name.
 - =pages.go=: what =new=, =browse= and =start= run gets the flag by itself; =pages=untold= in =windows= is a browser that runs without it, and =reopen=
   restarts that with its tabs (tried with Chromium 156). Chromium's command line in /proc is one string with blanks, not separate words.
+- Flatpaks: the program's file isn't there outside, so an address goes in by =flatpak run APP=; on the accessibility bus it is the pid of
+  xdg-dbus-proxy, and both have one instance-id in =/proc/PID/root/.flatpak-info=. Its flags: =~/.var/app/APP/config/NAME-flags.conf=.
+- Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
+  answer) and =voice answer= (shows it by notify-send). Nothing is written to the user's Claude settings.
 
 * Tests
 

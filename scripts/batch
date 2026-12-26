@@ -46,7 +46,7 @@ elements WIN [REGEXP]           what can be pressed there
 tap WIN X Y [right]             a click where nothing has a name; pointer and focus go back
 click WIN X Y [right]           the same, and they stay there (menus want that); also double; X Y as in its picture
 scroll WIN N                    N notches down, -N up
-wait [30s] WIN [REGEXP]         till it rests, and its title is like it
+wait [30s] WIN [REGEXP]         till it rests, and its title or something to press there is like it
 EOF
 WIN: an id, a NAME opened here, or a whole title. WS: a workspace, or . for where it is / what shows.
 CELL: CxR:N is cell N, in reading order, of a grid of C columns and R rows over the usable
@@ -261,9 +261,17 @@ closetab() { # ID: 0 closed our tab, 1 it failed
 	unset "pend[$1]"; echo "closed our tab in window $1; the window stays"
 }
 closedtab() { isgone $1 || { title $1; [ "$v" != "$2" ]; }; }
+same_() { c=${1//\\/\\\\}; printf -v c %b "${c//%/\\x}"; low "$c"; c=${c#http*://}; c=${c%/}; } # -> c, an address as it is compared: browsers write %20 and the like themselves
 goto_() { # ADDRESS, in window $id
 	addr "$1"; if [[ $u == '~/'* ]]; then plain 'echo $HOME'; u=file://$(p9msg run "$p" 2>"$t/e")${u#?}; k=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e"); W win/$k/ctl close; until_ 5 isgone $k; focus $id || return 1; fi
-	K ctrl-l && W win/$id/type "$u" && K delete && K return # delete: what the browser adds by itself
+	# a page that is loading can take the keys: only when all of the address is in the address bar comes Return
+	local a b k; same_ "$u"; a=$c
+	for k in 1 2 3; do
+		K ctrl-l && sleep 0.05 && K ctrl-a && W win/$id/type "$u" && K delete || return 1 # delete: what the browser adds by itself
+		sleep 0.05; K ctrl-a; copied || c=; same_ "$c"; b=$c
+		[ "$b" != "$a" ] || { K return; return; }
+		K escape; sleep 0.$((k*3)); done
+	why="the address didn't get into window $id's address bar whole (it has \"$b\"); nothing was opened. A new tab is safer: tab $id $1"; return 1
 }
 has_() { p9msg -r win/$id/elements >"$t/el" 2>/dev/null; grep -qiP -- "$1" "$t/el"; } # a page on another workspace comes unseen
 pressed() { why=; W win/$id/elements "press $1" 2>/dev/null || [[ $why != *"nothing here is called"* ]]; }
@@ -282,11 +290,13 @@ aside() { # ADDRESS: a browser window in the background -> id
 	id=${new%%$nl*}; touch_ $id; pend[$id]="800 go $1"
 	get "$(line $id)" workspace; [ "$v" = background ] || W win/$id/ctl "workspace background"
 }
+boxed='com\.brave\.[A-Za-z]+|com\.google\.Chrome[A-Za-z]*|org\.chromium\.Chromium|io\.github\.ungoogled_software\.ungoogled_chromium|com\.microsoft\.Edge[A-Za-z]*|com\.vivaldi\.Vivaldi|net\.imput\.helium|com\.opera\.Opera'
 kin='brave|google-chrome|chrome|chromium|microsoft-edge|msedge|vivaldi|helium|opera'
 tells() { # COMMAND, with what makes a browser tell its pages; wmfs does it for new, but not in here
 	local f=--force-renderer-accessibility c=$1
 	if [[ $c != *"$f"* ]]; then
 		if [[ $c =~ ^(([^[:space:]]*/)?($kin)[A-Za-z0-9_-]*)([[:space:]].*)?$ ]]; then c="${BASH_REMATCH[1]} $f${BASH_REMATCH[4]}"
+		elif [[ $c =~ ^(([^[:space:]]*/)?flatpak[[:space:]]+run[[:space:]]+(-[^[:space:]]+[[:space:]]+)*($boxed))([[:space:]].*)?$ ]]; then c="${BASH_REMATCH[1]} $f${BASH_REMATCH[5]}"
 		elif [[ $c =~ ^(omarchy-launch-browser)(\ .*)?$ ]]; then c="${BASH_REMATCH[1]} \$(xdg-settings get default-web-browser | grep -qiE 'brave|chrom|edge|vivaldi|helium|opera' && echo $f)${BASH_REMATCH[2]}"; fi
 	fi
 	printf %s "$c"
@@ -579,7 +589,7 @@ one() { # the line $l
 		[ -n "$c" ] || return 0
 		for id in $c; do until_ 5 isgone $id || { why="window $id is still there; it may ask something"; return 1; }; gone[$id]=1; done
 		echo "closed$c";;
-	notify) word; if [ "$w" = - ]; then W notify "$rest"; else find_ "$w" && W win/$id/ctl "notify ${rest//$nl/ }"; fi || return 1; echo "the user was notified: ${rest%%$nl*}";;
+	notify) : >/tmp/look/notified; word; if [ "$w" = - ]; then W notify "$rest"; else find_ "$w" && W win/$id/ctl "notify ${rest//$nl/ }"; fi || return 1; echo "the user was notified: ${rest%%$nl*}";;
 	media) [ -z "$rest" ] || { W media "$rest" && sleep 0.3; } || return 1; c=$(p9msg -r media); echo "players: ${c:-none}";;
 	clip) clip_ "$rest";;
 	clipsh) plain "$rest"; p9msg run -t 60 "$p" >"$t/o" 2>"$t/e"; c=$?; n=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e" | head -1)
@@ -627,7 +637,7 @@ waits() { # all lines of $G, at once
 }
 waitwin() { # ID SECONDS REGEXP: a window that isn't a terminal: till its title is like it, and it rests
 	local m=$(((${2:-10})*1000)) t0; now; t0=$ms
-	[ -z "$3" ] || until title $1; grep -qP -- "$3" <<<"$v"; do now; [ $((ms-t0)) -lt $m ] || { why="its title is \"$v\" after $((m/1000)) s (only the title can be waited for there; page $1 shows its text)"; return 1; }; sleep 0.1; done
+	local id=$1; [ -z "$3" ] || until title $1; grep -qP -- "$3" <<<"$v" || has_ "$3"; do now; [ $((ms-t0)) -lt $m ] || { why="its title is \"$v\" after $((m/1000)) s (waited for were its title and the names of its links, headings and buttons; page $1 shows its text)"; return 1; }; sleep 0.1; done
 	settle $1 800 $m
 }
 # what a program asks at the end of its text a: a secret, which only the user can give, or a question

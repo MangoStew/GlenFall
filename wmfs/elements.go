@@ -405,11 +405,21 @@ func (a *elements) of(w Win) (l []*element, more bool, err error) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var frames []*element
+	_, run := box(w.Pid)
 	for _, app := range refs(c.Call(atspi+"Registry", atRoot, atspi+"Accessible", "GetChildren", "")) {
 		wg.Go(func() {
 			v, err := c.Call(dbus.Name, dbus.Path, dbus.Name, "GetConnectionUnixProcessID", "s", app.owner)
-			if pid, _ := first(v).(uint32); err != nil || int(pid) != w.Pid {
+			pid, _ := first(v).(uint32)
+			if err != nil {
 				return
+			}
+			if int(pid) != w.Pid { // a Flatpak is on this bus by a helper
+				if run == "" {
+					return
+				}
+				if _, r := box(int(pid)); r != run {
+					return
+				}
 			}
 			for _, k := range refs(c.Call(app.owner, app.path, atspi+"Accessible", "GetChildren", "")) {
 				f := r.look(k, 0)

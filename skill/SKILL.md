@@ -1,6 +1,17 @@
 ---
 name: wmfs
 description: Drive a Hyprland desktop (Omarchy) by files - run commands in terminals the user sees, use a browser, search the web in it, use other programs, type, read windows, take pictures, fill forms, arrange windows and workspaces, all in two or three commands.
+hooks:
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" asked 2>/dev/null || true'
+          timeout: 5
+  Stop:
+    - hooks:
+        - type: command
+          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" answer 2>/dev/null || true'
+          timeout: 5
 ---
 
 # The desktop, by p9msg
@@ -8,7 +19,8 @@ description: Drive a Hyprland desktop (Omarchy) by files - run commands in termi
 The desktop is another machine: its terminals and `~` are there. Pictures and these scripts are on your side.
 A job takes two commands: `look`, then one `batch` (or `form`) with all the rest; if there is nothing to find out first
 (new terminals, a browser), only the `batch`. They wait and check, and say what isn't so. After "all done and checked"
-answer the user: no second look, no picture of the screen, no `p9msg -r clipboard`. Never `sleep`.
+answer the user, in **one short sentence with only the result** ("Playing The Final Countdown."): no headings, lists, steps or
+offers. They often speak to you, and then see that sentence for a few seconds as a notification. No second look, no picture of the screen, no `p9msg -r clipboard`. Never `sleep`.
 
 **Do everything in windows that the user can look at, but don't take them there.** They go on working meanwhile:
 
@@ -130,6 +142,7 @@ you start one (`open`, `sh`, a script, a .desktop file). If `look` or `batch` sa
 runs without it, and a new tab or window doesn't help. Stop there; don't try pictures, `tap` or keys instead. Ask the user in one
 sentence: "May I restart your browser so that I can read its pages? Your tabs come back; text typed in them doesn't."
 After their yes: `reopen WIN` in a batch, and go on. Never without it, and never by `close` or kill.
+A browser that is a Flatpak: `start web . - flatpak run com.brave.Browser example.org`; all the rest is the same.
 
 To search: `browse web . - google.com/search?q=two+words`, on a site that has its own search there
 (`youtube.com/results?search_query=two+words`); then `page web REGEXP` for the results by name, and `follow web TITLE` to open one.

@@ -20,8 +20,12 @@ const tellPages = "--force-renderer-accessibility"
 
 const kin = `(?:brave|google-chrome|chrome|chromium|microsoft-edge|msedge|vivaldi|helium|opera)`
 
+// the same as Flatpaks
+const boxed = `(?:com\.brave\.\w+|com\.google\.Chrome\w*|org\.chromium\.Chromium|io\.github\.ungoogled_software\.ungoogled_chromium|com\.microsoft\.Edge\w*|com\.vivaldi\.Vivaldi|net\.imput\.helium|com\.opera\.Opera)`
+
 var (
 	startsKin = regexp.MustCompile(`^\s*(?:(?:exec|setsid|uwsm-app|--)\s+)*(?:\S*/)?` + kin + `[\w-]*(\s|$)`)
+	startsBox = regexp.MustCompile(`^\s*(?:(?:exec|setsid|uwsm-app|--)\s+)*(?:\S*/)?flatpak\s+run\s+(?:-\S+\s+)*` + boxed + `(\s|$)`)
 	startsAny = regexp.MustCompile(`^\s*(?:\S*/)?omarchy-launch-(?:browser|webapp)(\s|$)`)
 	isKin     = regexp.MustCompile(`^` + kin + `[\w-]*$`)
 )
@@ -34,6 +38,9 @@ func telling(command string) string {
 	}
 	flag := tellPages
 	m := startsKin.FindStringSubmatchIndex(command)
+	if m == nil {
+		m = startsBox.FindStringSubmatchIndex(command)
+	}
 	if m == nil {
 		if m = startsAny.FindStringSubmatchIndex(command); m == nil || strings.Contains(command[:m[2]], "webapp") {
 			return command // a webapp's address must come first; its browser has the flag from its own file
@@ -80,10 +87,45 @@ func (w Win) untold() bool {
 	return err == nil && untold(b)
 }
 
+// box is the Flatpak that a process belongs to, and which run of it; or neither.
+// The helper by which it reaches the bus has the same.
+func box(pid int) (app, run string) {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/root/.flatpak-info", pid))
+	if err != nil {
+		return "", ""
+	}
+	return boxOf(string(b))
+}
+
+func boxOf(info string) (app, run string) {
+	for _, l := range strings.Split(info, "\n") {
+		if v, ok := strings.CutPrefix(l, "name="); ok && app == "" {
+			app = v
+		}
+		if v, ok := strings.CutPrefix(l, "instance-id="); ok {
+			run = v
+		}
+	}
+	return app, run
+}
+
+// program is what starts the program that runs as pid once more. Its own file
+// isn't there outside of a Flatpak.
+func program(pid int) ([]string, error) {
+	if app, _ := box(pid); app != "" {
+		return []string{"flatpak", "run", app}, nil
+	}
+	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	return []string{strings.TrimSuffix(exe, " (deleted)")}, err // it was updated since
+}
+
 // again is the command that starts a browser as it was, with the flag and with
 // the tabs it had.
-func again(exe string, cmdline []byte) string {
-	l := []string{inQuotes(strings.TrimSuffix(exe, " (deleted)"))}
+func again(prog []string, cmdline []byte) string {
+	var l []string
+	for _, p := range prog {
+		l = append(l, inQuotes(p))
+	}
 	for _, a := range words(cmdline)[1:] {
 		once := slices.ContainsFunc([]string{"--app=", "--app-id=", "--new-window", "--incognito", "--restore-last-session", tellPages}, func(p string) bool { return strings.HasPrefix(a, p) })
 		if strings.HasPrefix(a, "--") && !once {
@@ -110,6 +152,10 @@ func (d *desk) reopen(w Win) error {
 	if !isKin.MatchString(filepath.Base(strings.TrimSuffix(exe, " (deleted)"))) {
 		return errors.New("only for Chromium, Brave, Chrome and their like")
 	}
+	prog, err := program(w.Pid)
+	if err != nil {
+		return err
+	}
 	time.Sleep(3500 * time.Millisecond) // it writes down its tabs up to 2.5 s after they change
 	if err := syscall.Kill(w.Pid, syscall.SIGTERM); err != nil {
 		return err
@@ -122,5 +168,5 @@ func (d *desk) reopen(w Win) error {
 			return errors.New("the browser didn't end in 10 s; it may ask something")
 		}
 	}
-	return d.host.Run(again(exe, line))
+	return d.host.Run(again(prog, line))
 }

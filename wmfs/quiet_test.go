@@ -6,7 +6,7 @@ import (
 )
 
 func TestOpener(t *testing.T) {
-	got := opener("/opt/b/brave (deleted)", []byte("/opt/b/brave\x00--user-data-dir=/a b\x00--foo\x00https://old.example\x00"), "https://new.example")
+	got := opener([]string{"/opt/b/brave"}, []byte("/opt/b/brave\x00--user-data-dir=/a b\x00--foo\x00https://old.example\x00"), "https://new.example")
 	if want := []string{"/opt/b/brave", "--user-data-dir=/a b", "https://new.example"}; !slices.Equal(got, want) {
 		t.Errorf("%q, not %q", got, want)
 	}

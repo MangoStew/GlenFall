@@ -18,8 +18,8 @@ import (
 
 // opener is the command that hands an address to the browser that runs as pid:
 // the same program, with the same profile.
-func opener(exe string, cmdline []byte, address string) []string {
-	l := []string{strings.TrimSuffix(exe, " (deleted)")} // it was updated since
+func opener(prog []string, cmdline []byte, address string) []string {
+	l := slices.Clone(prog)
 	for i, s := range words(cmdline) {
 		if i > 0 && (strings.HasPrefix(s, "--user-data-dir=") || strings.HasPrefix(s, "--profile-directory=") || s == "--no-sandbox") {
 			l = append(l, s)
@@ -87,7 +87,7 @@ func (h *hypr) openIn(w Win, address string, aside_ bool) error {
 	if strings.HasPrefix(address, "-") || !strings.Contains(address, ":") {
 		return fmt.Errorf("%q is no whole address: https://...", address)
 	}
-	exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", w.Pid))
+	prog, err := program(w.Pid)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (h *hypr) openIn(w Win, address string, aside_ bool) error {
 	if err != nil {
 		return err
 	}
-	l := opener(exe, line, address)
+	l := opener(prog, line, address)
 	if aside_ {
 		l = slices.Insert(l, len(l)-1, "--new-window")
 	}
