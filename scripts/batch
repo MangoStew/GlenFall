@@ -31,7 +31,7 @@ browse NAME WS CELL ADDRESS     a new tab in the browser that is open (the one i
                                 is); only if there is none, a browser is started. NAME is its window
 tab WIN ADDRESS                 a new tab in that browser window
 window NAME WS CELL ADDRESS     a second window of the browser that is open, for two pages side by side
-start NAME WS CELL COMMAND      any other program with a window of its own
+start NAME WS CELL COMMAND      any other program with a window of its own; also a Flatpak, by its short name (steam)
 reopen WIN                      end that browser and start it again so that its pages can be read (pages=untold), with its
                                 tabs; ask the user first: what is typed in pages is lost
 go WIN ADDRESS                  in a browser window
@@ -61,7 +61,7 @@ U
 here=$(cd "$(dirname "$0")" && pwd)
 bg= # the first line is: background
 export P9BACKGROUND=1 # terminals that are only for an answer (sh, clipsh) are unseen always
-t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; rm -rf "$t"' EXIT
+t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; rm -rf "$t" /tmp/look/doing' EXIT
 declare -a L=() touched=(); declare -A name=() cell=() ws=() gone=()
 nl=$'\n'
 here_=
@@ -210,13 +210,25 @@ fill() { # LABEL TEXT: the field after LABEL
 	why="the field after \"$1\" has \"$a\", not \"$2\" (a password can't be read; is it another kind of field? look at the picture)"; return 1
 }
 addr() { u=$1; [[ $u =~ ^([a-z][a-z0-9+.-]*:|[/~]) ]] && ! [[ $u =~ ^(localhost|[^/]*\.[a-z]+):[0-9] ]] || { [[ $u =~ ^(localhost|127\.) ]] && u=http://$u || u=https://$u; }; }
+findit() { # COMMAND: it, or if there is no such command, the Flatpak of that name; else what is there like it
+	local c=${1%% *} r=; [[ $1 != *' '* ]] || r=${1#* }
+	[[ $c =~ ^[A-Za-z0-9._-]+$ && $c != flatpak && $c != omarchy-* ]] || { printf %s "$1"; return; }
+	cat <<X
+if command -v $c >/dev/null; then eval "\$(echo $(printf %s "$1" | base64 -w0) | base64 -d)"
+else
+i=\$(flatpak list --app --columns=application,name 2>/dev/null | awk -F'\t' -v w=$c 'BEGIN { w=tolower(w) } { n=split(tolower(\$1), a, "."); m=tolower(\$2); gsub(" ", "-", m); if (a[n]==w || a[n-1]==w || m==w) print \$1 }')
+if [ "\$(printf %s "\$i" | grep -c .)" = 1 ]; then echo "$c is the Flatpak \$i"; eval "flatpak run \$i \$(echo $(printf %s "$r" | base64 -w0) | base64 -d)"
+else echo "$c: no such command, and \${i:+more than one Flatpak: }\${i:-no Flatpak of that name}. Installed, and like it: \$({ flatpak list --app --columns=application,name; grep -h '^Name=' /usr/share/applications/*.desktop ~/.local/share/applications/*.desktop; } 2>/dev/null | grep -i -- '$c' | sort -u | head -n 5 | tr '\n\t' '; ')"; false; fi
+fi
+X
+}
 start() { # NAME WS CELL COMMAND: a program with a window of its own
-	local n=$1 w=$2 c=$3 b; b=$(printf %s "$4" | base64 -w0); old=$(ids)
+	local n=$1 w=$2 c=$3 b; b=$(findit "$4" | base64 -w0); old=$(ids)
 	W $([ -n "$bg" ] && echo ctl || echo new) "${bg:+background }sh -c 'cd; eval \"\$(echo $b | base64 -d)\" >/tmp/start.log 2>&1 || echo \"ended with status \$?\" >>/tmp/start.log'" || return 1
 	until_ 3 newids 1 || for k in 17 0; do # what does it say?
 		plain 'tail -n 5 /tmp/start.log'; b=$(p9msg run "$p" 2>"$t/e"); a=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e"); [ -z "$a" ] || { W win/$a/ctl close; until_ 5 isgone $a; }
 		[ $k != 0 ] && [[ $b != *"ended with status"* ]] && until_ $k newids 1 && break
-		[[ $k != 0 && $b != *"ended with status"* ]] || { why="no window came. It said: ${b:-nothing}"; return 1; }; done
+		[[ $k != 0 && $b != *"ended with status"* ]] || { why="no window came$([[ $b == *"ended with status"* ]] || echo " in 20 s, but it runs: it may take longer (look, then)"). It said: ${b:-nothing}"; return 1; }; done
 	id=${new%%$nl*}; name[$n]=$id; keep "$n" $id; touch_ $id; echo "opened $n: window $id"
 	[ "$w" = . ] && [ "$c" = - ] || [ -n "$bg" ] || place $id "$w" "$c" || return 1
 	pend[$id]="800 start"
@@ -716,7 +728,7 @@ clip_() {
 }
 first=$(ids); i=0 gi=0 failed= warn= typed= shown= skipped= same= sameti= a_=; declare -a todo=(); declare -A typedin=() waited=()
 while [ $i -lt ${#L[@]} ]; do
-	l=${L[i]}; verb=${l%% *} why=
+	l=${L[i]}; verb=${l%% *} why=; printf %s "${l%%$nl*}" >/tmp/look/doing # for the overlay
 	if [ -n "$failed" ]; then # after a wait that failed: only what can't depend on it
 		case $verb in put|tile|columns|show) ;; wait|shot) [ -z "$skipped" ] || { todo+=("$l"); i=$((i+1)); continue; };;
 		*) skipped=1; todo+=("$l"); i=$((i+1)); continue;; esac

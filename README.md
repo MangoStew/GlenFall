@@ -39,10 +39,10 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
 | "... **in the background**" | it works on a workspace you don't use; see below |
 
-When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, that Claude works, and its answer
-for a few seconds; click it to go to that Claude. It takes its colours, border and font from your Hyprland or Omarchy theme.
+When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, what Claude is doing right now, and its
+answer for a few seconds; click it to go to that Claude. It takes its colours, border and font from your Hyprland or Omarchy theme.
 
-<img src="art/overlay.png" width="600" alt="The overlay: a small parachute, what was said, and under it: Playing The Final Countdown on workspace 9.">
+<img src="art/overlay.png" width="640" alt="The overlay, twice: at work, with a turning ring, the steps that are done with a check and the one it is at; and done, with a big check.">
 
 ### In the background
 

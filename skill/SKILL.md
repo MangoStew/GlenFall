@@ -7,12 +7,6 @@ hooks:
         - type: command
           command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" asked 2>/dev/null || true'
           timeout: 5
-  Notification:
-    - matcher: permission_prompt
-      hooks:
-        - type: command
-          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" needs 2>/dev/null || true'
-          timeout: 10
   Stop:
     - hooks:
         - type: command
@@ -27,6 +21,9 @@ A job takes two commands: `look`, then one `batch` (or `form`) with all the rest
 (new terminals, a browser), only the `batch`. They wait and check, and say what isn't so. After "all done and checked"
 answer the user, in **one short sentence with only the result** ("Playing The Final Countdown."): no headings, lists, steps or
 offers. They often speak to you, and then see that sentence for a few seconds as a notification. No second look, no picture of the screen, no `p9msg -r clipboard`. Never `sleep`.
+
+Give each command a `description` of a few plain words, what it does for the user ("Searching GitHub for GlenFall"): when they
+speak they see it on the screen while you work.
 
 **Do everything in windows that the user can look at, but don't take them there.** They go on working meanwhile:
 
@@ -112,6 +109,14 @@ be done so (a CAPTCHA, a program without elements): don't do it in view instead,
 notification that takes them to the terminal, and goes on once it is typed. They don't look at your answer meanwhile: end with
 `notify song The Final Countdown plays (workspace 9)`, or with what failed; also when you have a question. `show background`, in a batch
 without that line, if they ask to see it. A song that plays in their own window: `media pause` only if they asked for another.
+
+## Is it installed? Also as a Flatpak
+
+**Never say that a program isn't there before you have looked for its Flatpak too.** `start steam . - steam` finds
+it by itself: if there is no such command it starts the Flatpak of that name, or says what is there like it. Elsewhere (`open`,
+`sh`): `flatpak list --app --columns=application,name`, then `flatpak run com.valvesoftware.Steam`. The settings and files of
+a Flatpak are in `~/.var/app/ID/`. To install what the system's packages don't have: `flatpak search NAME`, then
+`open inst . - flatpak install -y flathub ID`. Say which of both it is if they might care.
 
 ## Install something; passwords
 
