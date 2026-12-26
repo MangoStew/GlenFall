@@ -4,8 +4,8 @@
 
 > [!WARNING]
 > **This is an early experiment. It is not well tested, and it will probably break.** Claude can get things wrong,
-> and the dictation isn't perfect either: it can mishear you, and what it heard is sent as it is. The Claude you start by
-> voice runs commands **without asking you first**. Don't use it on a computer with anything you can't afford to lose.
+> and the local dictation model isn't perfect either: it can mishear you, and what it heard is sent as it is. The Claude
+> you start by voice runs commands **without asking you first**. Don't use it on a computer with anything you can't afford to lose.
 
 Tell Claude what to do on your desktop, by voice or in writing, and go on working.
 
