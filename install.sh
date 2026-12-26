@@ -1,24 +1,26 @@
 #!/bin/sh
 # GlenFall, for you alone and without root: builds it, puts it into ~/.local, and
 # has Hyprland start it. Run it again to update; what is there already stays.
-#	./install.sh [-y] [--no-voice] [--no-start]
+# It asks nothing; only sudo wants your password if a package is missing.
+#	./install.sh [--no-voice] [--no-start]
 #	./install.sh remove
 #	curl -fsSL https://raw.githubusercontent.com/MangoStew/GlenFall/main/install.sh | sh
-# -y: yes to all questions. --no-start: not now, only from the next login on.
+# --no-voice: without dictation and its speech model (740 MB). --no-start: not
+# now, only from the next login on.
 set -eu
+main() { # all of it is read before any of it runs, also from a pipe
 repo=https://github.com/MangoStew/GlenFall
-yes= voice=1 start=1 remove=
+voice=1 start=1 remove=
 for a; do case $a in
-	-y) yes=1;; --no-voice) voice=;; --no-start) start=;; remove) remove=1;;
-	*) echo "install.sh [-y] [--no-voice] [--no-start] | remove" >&2; exit 2;;
+	-y) ;; --no-voice) voice=;; --no-start) start=;; remove) remove=1;;
+	*) echo "install.sh [--no-voice] [--no-start] | remove" >&2; exit 2;;
 esac; done
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { echo "install.sh: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
-ask() { # QUESTION: yes, unless they say no; no if there is nobody to ask
-	[ -z "$yes" ] || return 0
-	(: </dev/tty) 2>/dev/null || { echo "$1 -- nobody to ask: no (-y for yes)"; return 1; }
-	printf '%s [Y/n] ' "$1" >/dev/tty; read -r r </dev/tty; case $r in [nN]*) return 1;; esac
+packages() { # NAME...: from the system's repositories
+	say "Installing $* (sudo may want your password)"
+	sudo pacman -S --needed --noconfirm "$@" </dev/null
 }
 [ "$(id -u)" != 0 ] || die "as yourself, not as root"
 bin=$HOME/.local/bin conf=${XDG_CONFIG_HOME:-$HOME/.config} data=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -51,8 +53,8 @@ need=
 for p in grim:grim wl-copy:wl-clipboard foot:foot python3:python; do have "${p%%:*}" || need="$need ${p#*:}"; done
 [ -e /usr/lib/at-spi-bus-launcher ] || [ -e /usr/libexec/at-spi-bus-launcher ] || ! have pacman || need="$need at-spi2-core"
 if [ -n "$need" ]; then
-	if have pacman && ask "It needs$need. Install with sudo pacman?"; then sudo pacman -S --needed --noconfirm $need
-	else die "install these first:$need"; fi
+	have pacman || die "install these first:$need"
+	packages $need || die "pacman couldn't install$need. If it says 404, its list is old: update the system (sudo pacman -Syu), then run this again"
 fi
 
 # --- the source: beside this script, or fetched
@@ -110,15 +112,31 @@ for p in brave:brave brave-origin:brave-origin chromium:chromium google-chrome-s
 done
 
 # --- voice
-if [ -n "$voice" ] && ! have voxtype; then echo "No voxtype, so no voice: install it (Omarchy: Setup > Dictation; AUR: voxtype), then run this again."; voice=; fi
+fresh=
+if [ -n "$voice" ] && ! have voxtype; then # as omarchy-voxtype-install does it
+	if have pacman && pacman -Si voxtype-bin >/dev/null 2>&1; then packages voxtype-bin wtype || :
+	elif have yay; then say "Installing voxtype"; yay -S --needed --noconfirm voxtype-bin wtype </dev/null || :
+	elif have paru; then say "Installing voxtype"; paru -S --needed --noconfirm voxtype-bin wtype </dev/null || :; fi
+	hash -r
+	if have voxtype; then fresh=1; else echo "voxtype didn't install, so no voice; the rest works. Install it (https://github.com/peteonrails/voxtype), then run this again."; voice=; fi
+fi
 if [ -n "$voice" ]; then
-	m=parakeet-tdt-0.6b-v3-Q8_0.gguf ok=1
+	m=parakeet-tdt-0.6b-v3-Q8_0.gguf ok=1 vc=$conf/voxtype/config.toml
+	if [ ! -e "$vc" ]; then
+		for f in "${OMARCHY_PATH:-/usr/share/omarchy}" "$HOME/.local/share/omarchy" /usr/share/omarchy; do
+			[ ! -e "$f/default/voxtype/config.toml" ] || { mkdir -p "$conf/voxtype"; cp "$f/default/voxtype/config.toml" "$vc"; break; }
+		done
+	fi
 	if [ ! -e "$data/voxtype/models/$m" ]; then
-		if ask "Voice: fetch a speech model that hears far better than the usual one (740 MB)? Speech stays on this machine."; then
-			voxtype setup --download --model $m --no-post-install || { ok=; echo "The model didn't come; voice works with the one you have."; }
-		else ok=; fi
+		say "Fetching the speech model (740 MB). Speech stays on this machine."
+		voxtype setup --download --model $m --no-post-install </dev/null || {
+			ok=; echo "It didn't come: voice works with voxtype's usual model, and hears less well."
+			[ -z "$fresh" ] || voxtype setup --download --no-post-install </dev/null || :; }
 	fi
 	[ -z "$ok" ] || python3 "$here/setup/voxtype.py" $m || :
+	if [ -z "${WMFS_TEST:-}" ] && ! systemctl --user is-enabled -q voxtype.service 2>/dev/null; then
+		voxtype setup systemd </dev/null || echo "voxtype's service didn't start: voxtype setup systemd"
+	fi
 	mkdir -p "$conf/wmfs"; cp "$here/setup/voice.lua" "$conf/wmfs/"
 	f=$conf/hypr/hyprland.lua; [ ! -e "$conf/hypr/bindings.lua" ] || f=$conf/hypr/bindings.lua
 	if grep -qs 'wmfs-voice:' "$conf/hypr/hyprland.lua" "$conf/hypr/bindings.lua"; then echo "$f: voice is there already"
@@ -136,3 +154,5 @@ have claude || echo "Note: no claude here. Claude Code: https://claude.com/claud
 say "Done."
 echo "Open a new terminal, start claude, type /wmfs and say what you want.${voice:+ Or hold Right Alt and say it.}"
 echo "Restart your browser once, so that pages can be read. To undo all: install.sh remove"
+}
+main "$@"

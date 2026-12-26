@@ -24,8 +24,9 @@ git clone https://github.com/MangoStew/GlenFall
 GlenFall/install.sh
 ```
 
-No root, unless a package is missing; it asks before that, and before it fetches the speech model
-(740 MB). Run it again to update. `GlenFall/install.sh remove` takes it all out.
+It asks nothing and gets what it needs: missing packages (sudo wants your password for them), dictation
+([voxtype](https://github.com/peteonrails/voxtype)) and its speech model (740 MB). `--no-voice` leaves dictation out.
+Run it again to update. `GlenFall/install.sh remove` takes it out again.
 
 Then restart your browser once, open a new terminal, start `claude` and type `/wmfs`.
 
@@ -40,8 +41,7 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 
 If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
 
-Voice needs [voxtype](https://github.com/peteonrails/voxtype), which Omarchy has. What you say is
-transcribed on your machine.
+What you say is transcribed on your machine.
 
 ## How it works
 

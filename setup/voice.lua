@@ -4,7 +4,7 @@
 local voice = "env PATH=$HOME/.local/bin:$PATH ${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice"
 if o and o.bind_hold then -- Omarchy, whose dictation has Right Alt otherwise
 	o.bind("SUPER + SHIFT + V", "Voice to Claude, sentence by sentence", voice)
-	hl.unbind("ALT + Alt_R")
+	pcall(hl.unbind, "ALT + Alt_R")
 	o.bind_hold("ALT + Alt_R", "Talk to Claude (hold)", voice .. " hold", "Talk to Claude (let go)", voice .. " said", { ignore_mods = true })
 else
 	hl.bind("SUPER + SHIFT + V", hl.dsp.exec_cmd(voice))
