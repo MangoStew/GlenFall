@@ -32,6 +32,7 @@
 - =scripts/learn=: what was looked for and found, in =~/.config/wmfs/known.md= and at the end of the installed =SKILL.md=, which =agent.sh install= writes anew and then fills again.
 - =scripts/slow=: which commands install, download or build. =sh=, =clipsh=, =look= and a PreToolUse hook refuse those: they belong in a terminal that shows.
 - =scripts/where=: is a program here, else how it is installed: PATH, menu, Flatpaks, then pacman (or apt, dnf, zypper), AUR and Flathub by their web APIs, all at once. What isn't started by its own name it =learn=s.
+- =clicks= (=clicks.go=): each click of ours. =press= clicks only if the program surely refused and the element is still there; =aim= looks where the pointer is before a click.
 - Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
   answer) and =voice answer= (shows it). But a session that Claude Code moves to its background agents loses a skill's hooks, so =voice follow= reads the session's log
   (=~/.claude/projects/*/*.jsonl=) for each step and the answer; what =batch= is at is in =/tmp/look/doing=. They show in =overlay/shell.qml=, by =quickshell ipc=, else by notify-send. Nothing is written to the user's Claude settings.
@@ -44,6 +45,7 @@ test/files-test.sh		# all files, in a container without a display; Guix, or bwra
 test/elements-test.sh		# pressing by name: GTK, Qt, Brave. This and the next three on a machine with Hyprland,
 test/quiet-test.sh		# a browser on another workspace: does the focus ever move?
 test/background-test.sh		# "in the background": does anything of the user's ever change?
+test/click-test.sh		# no click goes astray
 test/swarm-test.sh		# which agent gets which task; needs only python
 test/open-test.sh		# is what is open already used, and brought along?
 #+end_src

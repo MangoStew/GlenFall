@@ -143,7 +143,9 @@ ShellRoot {
 		readonly property int edge: 14 // room around the card, for what flies
 		implicitWidth: card.room + 2 * edge
 		implicitHeight: 300
-		mask: Region { item: card }
+		mask: root.busy ? through : whole // while Claude works, a click there is meant for what is below
+		Region { id: whole; item: card }
+		Region { id: through }
 		WlrLayershell.layer: WlrLayer.Overlay
 		WlrLayershell.namespace: "glenfall"
 		WlrLayershell.keyboardFocus: WlrKeyboardFocus.None

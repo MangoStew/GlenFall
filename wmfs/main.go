@@ -81,6 +81,8 @@ input            the mouse and held keys, for what takes a hand that goes on (a
                  Read it: where the pointer is, and what is held. What is
                  held for 30 s with nothing new is let go
 screen.png, .jpg a picture of all monitors, a pixel for each unit of place
+clicks           the last clicks of the mouse that came from here, and why: if one
+                 isn't in it, it was the user's or another program's
 events           what happened so far, numbered, oldest first
 error            why the last write failed, in full
 host             which desktop this is, if its screen is locked, and which
@@ -212,11 +214,12 @@ func parseCtl(m string) (verb string, n []int, word string, err error) {
 const maxEvents = 2000
 
 type desk struct {
-	host  Host
-	term  terminals
-	elem  elements
-	notes notices
-	open  string // the command for a new terminal
+	host   Host
+	term   terminals
+	elem   elements
+	notes  notices
+	clicks clicks
+	open   string // the command for a new terminal
 
 	mu     sync.Mutex
 	ids    map[string]int // a window's key -> its id, for good
@@ -562,6 +565,9 @@ func (d *desk) dir(id string) srv9p.Node {
 						return err
 					}
 				}
+				if verb == "click" || verb == "tap" || verb == "double" {
+					d.clicks.add(*w, strings.TrimSpace(l), "win/"+id+"/ctl")
+				}
 				if err := d.host.Do(*w, verb, n, word); err != nil {
 					return err
 				}
@@ -702,6 +708,7 @@ func (d *desk) tree() srv9p.Node {
 		fixed("README", top),
 		get("windows", d.windows),
 		d,
+		get("clicks", d.clicks.read),
 		get("screens", d.screens),
 		d.written("workspaces", d.workspaces, func(m string) error {
 			if m = strings.TrimSpace(m); m == "" {

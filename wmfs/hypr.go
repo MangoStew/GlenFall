@@ -327,6 +327,27 @@ func (h *hypr) selector(w Win) (string, error) {
 	return "", errors.New("the window is gone")
 }
 
+// aim shows w and puts the pointer at x y of it; the user may be moving the
+// mouse, and a click must not go to where that is.
+func (h *hypr) aim(show string, w Win, x, y int) error {
+	x, y = w.X+x, w.Y+y
+	for try := 0; try < 8; try++ {
+		if err := h.lua(show + fmt.Sprintf(`d(p.cursor.move{x=%d, y=%d})`, x, y)); err != nil {
+			return err
+		}
+		time.Sleep(15 * time.Millisecond)
+		px, py, err := h.Pointer()
+		if err != nil {
+			return err
+		}
+		if max(px-x, x-px, py-y, y-py) <= 2 {
+			return nil
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	return errors.New("the user is moving the mouse: not clicked. Try again")
+}
+
 const showIt = `d(p.focus{window=w}) d(p.window.alter_zorder{mode="top", window=w}) `
 
 func (h *hypr) Do(w Win, verb string, n []int, word string) error {
@@ -457,14 +478,14 @@ func (h *hypr) Do(w Win, verb string, n []int, word string) error {
 		if err != nil {
 			return err
 		}
-		if err := h.lua(pre + showIt + fmt.Sprintf(`d(p.cursor.move{x=%d, y=%d})`, w.X+n[0], w.Y+n[1])); err != nil {
-			return err
+		if err := h.aim(pre+showIt, w, n[0], n[1]); err != nil {
+			return errors.Join(err, h.lua(back))
 		}
 		err = h.in.click(map[string]uint32{"": 272, "left": 272, "right": 273, "middle": 274}[word], 1)
 		time.Sleep(20 * time.Millisecond)    // for the window to have had it
 		return errors.Join(err, h.lua(back)) // back even if the click failed
 	case "click", "double", "scroll":
-		if err := h.lua(pre + showIt + fmt.Sprintf(`d(p.cursor.move{x=%d, y=%d})`, w.X+n[0], w.Y+n[1])); err != nil {
+		if err := h.aim(pre+showIt, w, n[0], n[1]); err != nil {
 			return err
 		}
 		switch {

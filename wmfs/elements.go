@@ -164,6 +164,8 @@ func find(l []*element, what string) (*element, error) {
 	case 0:
 		return nil, fmt.Errorf("nothing here is called %q: see elements", what)
 	}
+	// what shows first: "that one" is one that the user sees
+	slices.SortStableFunc(f, func(a, b *element) int { return btoi(b.is(stShowing)) - btoi(a.is(stShowing)) })
 	s := ""
 	for i, e := range f {
 		if i == 8 {
@@ -543,11 +545,36 @@ func (d *desk) press(w Win, m string) error {
 	if err != nil {
 		return err
 	}
+	// A click goes to whatever is at that place by then: only if the program
+	// didn't take the press, and what is meant is still there.
 	tap := func(why error) error {
+		if !refused(why) {
+			return fmt.Errorf("%q: %v. It changed or went away meanwhile, perhaps as it was pressed: not clicked. Read elements again", e.name, why)
+		}
+		if w.Background && !w.Visible {
+			return fmt.Errorf("%q can't be pressed by the program (%v), and a click would show the background to the user: not clicked", e.name, why)
+		}
+		if ws, err := d.host.Windows(); err != nil {
+			return err
+		} else if i := slices.IndexFunc(ws, func(o Win) bool { return o.Key == w.Key }); i < 0 {
+			return errors.New("the window is gone")
+		} else {
+			w = ws[i]
+		}
+		now, _, err := d.elem.of(w)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(now, func(o *element) bool { return o.owner == e.owner && o.path == e.path && o.name == e.name })
+		if i < 0 {
+			return fmt.Errorf("%q isn't there any more: not clicked. Read elements again", e.name)
+		}
+		e = now[i]
 		x, y := e.x+e.w/2, e.y+e.h/2
 		if !e.is(stShowing) || e.ignorant || e.w <= 0 || e.h <= 0 || x < 0 || y < 0 || x >= w.W || y >= w.H {
 			return fmt.Errorf("%q can't be pressed by the program (%v), nor clicked, as it doesn't show: scroll there first", e.name, why)
 		}
+		d.clicks.add(w, fmt.Sprintf("tap %d %d", x, y), fmt.Sprintf("press %q: %v", e.name, why))
 		return d.host.Do(w, "tap", []int{x, y}, "")
 	}
 	// yes asks for it. An answer that takes long is a dialog that the program
@@ -557,7 +584,7 @@ func (d *desk) press(w Win, m string) error {
 		go func() {
 			v, err := c.Call(e.owner, e.path, atspi+iface, method, sig, args...)
 			if ok, _ := first(v).(bool); err == nil && !ok {
-				err = errors.New("it said no")
+				err = errSaidNo
 			}
 			done <- err
 		}()
@@ -582,5 +609,21 @@ func (d *desk) press(w Win, m string) error {
 		}
 		return nil
 	}
-	return tap(errors.New("it has no such action"))
+	return tap(errNoAction)
+}
+
+var errSaidNo, errNoAction = errors.New("it said no"), errors.New("it has no such action")
+
+// refused is whether a program surely did nothing: it said so, or doesn't know
+// the question. After any other error the press may have come through.
+func refused(err error) bool {
+	if errors.Is(err, errSaidNo) || errors.Is(err, errNoAction) {
+		return true
+	}
+	for _, s := range []string{"UnknownMethod", "UnknownInterface", "NotSupported"} {
+		if strings.HasSuffix(err.Error(), "."+s) {
+			return true
+		}
+	}
+	return false
 }

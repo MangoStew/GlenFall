@@ -292,3 +292,17 @@ for its own commands) it did: a script four folders deep took the first one 3 se
 =flatpak search= alone took 8 s, so Flathub is asked by its web API. Haiku, headless, pacman and the installer played by scripts: "Install Godot and open it" in 19 s, one command to find out; "Open Blender" in 5.5 s,
 to the question whether to install it. One try each. Not tried: a real pacman, a real install, apt, dnf, zypper.
 =slow= knows commands by their names: a script that downloads something inside isn't noticed.
+
+* A click that nobody made; "like that post" (2026-12-26)
+
+"Sometimes something sends a random left click, don't know if it is the model or Right Alt" (the user). Right Alt runs =voice=, which sends no click. Which of these the user saw isn't known; =clicks= now tells it.
+- *The mouse moved between "pointer there" and "click"*: the click went to where the user's hand was. Shown with the build before: a tap while another moves the pointer hits elsewhere. Now it looks where the pointer is, tries
+  for a second and then says "the user is moving the mouse". Some milliseconds are left in which it can still happen.
+- =press= clicked after *any* error of the program, also "no such object", which is what a button says that went away as it was pressed: the click went to what is there then. Read in the code; 12 rounds of 4 presses at once in
+  Chromium didn't bring it about. Now only after a refusal, and if the element is still there.
+- The overlay's card took clicks that were meant for what is below, and went to Claude's terminal. While Claude works they go through.
+
+"Like that post, it should take a screenshot and move the mouse and click if necessary" (the user): a section in the skill. A page with five posts, scrolled to the second; Haiku, headless, one try each: a button with a name, 10 s;
+a heart without one, 24 s, by =tap= after the name wasn't found. Both the right post, looked at afterwards. Not tried: a real site.
+
+Tests: =pkill -x wmfs= in =install.sh= also ends the wmfs of a test that runs beside it. GTK from Guix with a =glib= of its own in the profile: "doesn't support property title"; leave =glib= out.

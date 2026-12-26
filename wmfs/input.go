@@ -154,6 +154,9 @@ func (d *desk) hand(h *hand, m handMove) error {
 			h.held = append(h.held, m)
 		}
 	}
+	if m.verb == "down" {
+		d.clicks.add(Win{Title: "?"}, "down, where the pointer was", "input")
+	}
 	return d.host.Input(m)
 }
 

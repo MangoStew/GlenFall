@@ -47,7 +47,7 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | "... **in the background**" | it works on a workspace you don't use; see below |
 
 When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, what Claude is doing right now, and its
-answer for a few seconds; click it to go to that Claude. It takes its colours, border and font from your Hyprland or Omarchy theme.
+answer for a few seconds; click an answer or a question to go to that Claude (while it works, clicks go through to what is below). It takes its colours, border and font from your Hyprland or Omarchy theme.
 
 <img src="art/overlay.png" width="640" alt="The overlay, twice: at work, with a turning ring, the steps that are done with a check and the one it is at; and done, with a big check.">
 
@@ -68,6 +68,9 @@ If something asks for your password, you get a notification; a click takes you t
 
 **Installs, downloads, updates and builds run in a terminal that you see**; the hidden ways refuse the usual commands for them. `p9msg script where godot` says
 in about two seconds whether a program is here and how it starts, or how to install it (the system's packages, the AUR, Flathub).
+
+**"Like that post"**, "open this one": it looks at your screen, does it by the button's name or else with the mouse, and looks if it worked.
+A click that you didn't make? `p9msg -r clicks` lists the last ones that came from Claude, and why.
 
 **It remembers where things are.** What Claude had to search for, a program, a script, a folder, it keeps in `~/.config/wmfs/known.md` and in the
 skill, so the next one goes straight there. `p9msg script learn` shows it, `learn -f NAME` forgets one, and you can tell it yourself:
