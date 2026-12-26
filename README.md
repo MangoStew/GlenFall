@@ -66,6 +66,10 @@ Say or write it anywhere in what you ask:
 
 If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
 
+**It remembers where things are.** What Claude had to search for, a program, a script, a folder, it keeps in `~/.config/wmfs/known.md` and in the
+skill, so the next one goes straight there. `p9msg script learn` shows it, `learn -f NAME` forgets one, and you can tell it yourself:
+`p9msg script learn 'backup = ~/tools/backup.sh'`.
+
 What you say is transcribed on your machine. **If it hears you badly**, an API hears better, above all names and accents:
 
 ```sh

@@ -284,3 +284,6 @@ in turns, 3 each; all 12 with every answer right (checked by a script). Seconds 
 "The agent sometimes highlights the text in the browser" (the user): =page= pressed ctrl-a and ctrl-c. Now =win/N/page= has the text from the accessibility tree. Closing a tab presses its own button instead of ctrl-w.
 =open-test.sh=: 28 of 28; the focus looked at every 20 ms while a page was opened, read twice and closed: it never moved, nothing was selected, the clipboard stayed. Still by selecting: a browser that doesn't tell its
 pages, and =fill= and =find= where there is no field of that name.
+
+=learn=: what had to be searched for is kept for the next Claude. As a rule in the skill alone, Haiku read it and didn't do it (1 try). With a reminder in the output of the search itself (=look=, =batch=, and a hook
+for its own commands) it did: a script four folders deep took the first one 3 searches and 15.5 s, the next two, new sessions, none: 9.9 and 7.5 s. One try, headless.

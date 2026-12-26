@@ -64,7 +64,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 bg= # the first line is: background
 export P9BACKGROUND=1 # terminals that are only for an answer (sh, clipsh) are unseen always
 D=${WMFS_LOOK:-/tmp/look} # an agent of a swarm has its own
-t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; rm -rf "$t" "$D/doing"' EXIT
+t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; python3 "$here/learn" --searched "$(printf "%s\n" ${L[@]+"${L[@]}"} | sed -nE "s/^(sh|clipsh) //p; s/^open [^ ]+ [^ ]+ [^ ]+ //p")" 2>/dev/null; rm -rf "$t" "$D/doing"' EXIT
 declare -a L=() touched=(); declare -A name=() cell=() ws=() gone=()
 nl=$'\n'
 here_=

@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""learn: where things are on this machine, so that nobody has to look for them again.
+
+p9msg script learn 'NAME = COMMAND or PATH' ...     keep it; another one of that NAME is replaced
+p9msg script learn -f NAME ...                      forget it, as it isn't so any more
+p9msg script learn                                  what is known
+p9msg script learn --searched COMMAND               if that looks for something: a reminder to keep what it finds
+
+It is kept in ~/.config/wmfs/known.md, and stands at the end of the skill, for each Claude that
+starts from now on. That file is yours to edit; `learn -r` puts it into the skill again.
+"""
+import fcntl, json, os, re, sys
+
+conf = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "wmfs")
+known = conf + "/known.md"
+skill = os.environ.get("WMFS_SKILL") or os.path.expanduser("~/.claude/skills/wmfs/SKILL.md")
+MARK = "\n## Known on this machine\n"
+MOST = 100  # the oldest go: all of it is read each time
+
+
+SEARCH = r"""(?:^|[;&|(`'"\n]|\$\(|\bsudo |\bthen |\bdo )\s*(?:which|find|locate|plocate|whereis|fd|command -v|type -[pP]|flatpak (?:list|search)|pacman -Q\w*)\s(?!-?\s*p9msg)"""
+REMIND = "You had to search. If this found it: end the job with  p9msg script learn 'WHAT THE USER CALLS IT = COMMAND or PATH'  so that nobody has to search for it again."
+
+
+def entries():
+    l = {}
+    try:
+        for x in open(known):
+            m = re.match(r"- (.+?) = (.+)", x)
+            if m:
+                l[m[1]] = m[2].strip()
+    except OSError:
+        pass
+    return l
+
+
+def write(file, text):
+    with open(file + ".new", "w") as f:
+        f.write(text)
+    os.replace(file + ".new", os.path.realpath(file))
+
+
+def refresh(l):
+    try:
+        s = open(skill).read()
+    except OSError:
+        return
+    new = s.partition(MARK)[0].rstrip("\n") + "\n"
+    if l:
+        new += MARK + "\nFound here before: use it as it stands, without `which` or `find`. If it isn't so any more, look, and `learn` it anew.\n\n" + "".join(f"- {k} = {v}\n" for k, v in l.items())
+    if new != s:
+        write(skill, new)
+
+
+a = sys.argv[1:]
+if a[:1] in (["-h"], ["--help"]):
+    sys.exit(print(__doc__))
+if a[:1] == ["--searched"]:
+    if re.search(SEARCH, " ".join(a[1:])):
+        print(REMIND)
+    sys.exit()
+if a == ["--hook"]:  # after a command of Claude's own; look and batch say it themselves
+    try:
+        c = json.load(sys.stdin)["tool_input"]["command"]
+    except (ValueError, KeyError, TypeError):
+        sys.exit()
+    if "p9msg script" not in c and re.search(SEARCH, c):
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": REMIND}}))
+    sys.exit()
+if not a:
+    l = entries()
+    sys.exit(print("".join(f"- {k} = {v}\n" for k, v in l.items()) or "nothing yet\n", end=""))
+os.makedirs(conf, exist_ok=True)
+lock = open(conf + "/.known.lock", "w")
+fcntl.flock(lock, fcntl.LOCK_EX)  # helpers of a swarm learn at the same time
+l = entries()
+if a[0] == "-f":
+    for k in a[1:]:
+        gone = [x for x in l if x.lower() == k.strip().lower()]
+        for x in gone:
+            del l[x]
+        print(f"forgotten: {k}" if gone else f"not known: {k}")
+elif a != ["-r"]:
+    new = []
+    for x in a:
+        k, eq, v = x.partition("=")
+        k, v = " ".join(k.split()), v.strip()
+        if not eq or not k or not v or "\n" in v or len(k) > 60 or len(v) > 200:
+            sys.exit(f"learn: {x[:80]!r}: 'NAME = COMMAND or PATH', one short line. Nothing was kept")
+        if re.search(r"passw|secret|token|api.?key", x, re.I):
+            sys.exit("learn: nothing about passwords or keys. Nothing was kept")
+        new.append((k, v))
+    for k, v in new:
+        for old in [o for o in l if o.lower() == k.lower()]:
+            del l[old]
+        l[k] = v
+    for k in list(l)[:-MOST]:
+        del l[k]
+    print("known from now on: " + "; ".join(k for k, _ in new))
+if a != ["-r"]:
+    write(known, "# What Claude found on this machine (GlenFall). Yours to edit; then: p9msg script learn -r\n\n" + "".join(f"- {k} = {v}\n" for k, v in l.items()))
+refresh(l)

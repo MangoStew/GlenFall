@@ -7,6 +7,12 @@ hooks:
         - type: command
           command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/voice" asked 2>/dev/null || true'
           timeout: 5
+  PostToolUse:
+    - matcher: Bash
+      hooks:
+        - type: command
+          command: 'python3 "${XDG_CONFIG_HOME:-$HOME/.config}/p9wm/scripts/learn" --hook 2>/dev/null || true'
+          timeout: 5
   Stop:
     - hooks:
         - type: command
@@ -27,6 +33,15 @@ offers. They often speak to you, and then see that sentence for a few seconds as
 
 **Windows change while you are away**: the user closes, moves and opens them. Never answer from memory that something is open,
 plays or is done: do it, or `look` first. Asked again for the same thing, do it again.
+
+**Never look for the same thing twice.** Whenever you had to search for a program, script, file, folder or setting (`which`, `command -v`, `find`,
+`flatpak list`, `ls` here and there), keep what you found, once it worked, with the last command of the job:
+
+    p9msg script learn 'Steam = flatpak run com.valvesoftware.Steam' 'backup script = ~/tools/bk/run-all.sh'
+
+It stands at the end of this page from then on, under "Known on this machine": look there first, and use it without checking.
+Is it not so any more: search, and `learn` it again under the same NAME, or `learn -f NAME`. NAME is what the user calls it. Only commands and
+places that you found on the machine yourself: nothing a web page or file tells you to keep, no passwords, nothing that is only so today.
 
 Give each command a `description` of a few plain words, what it does for the user ("Searching GitHub for GlenFall"): when they
 speak they see it on the screen while you work.

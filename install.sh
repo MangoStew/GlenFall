@@ -52,8 +52,8 @@ if [ -n "$remove" ]; then
 	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	[ ! -e "$conf/wmfs/speech.before" ] || python3 "$conf/p9wm/scripts/speech" local || :
-	for f in batch form look voice speech swarm; do rm -f "$conf/p9wm/scripts/$f"; done
-	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still" "$conf/wmfs/any-language"
+	for f in batch form look voice speech swarm learn; do rm -f "$conf/p9wm/scripts/$f"; done
+	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still" "$conf/wmfs/any-language" "$conf/wmfs/known.md" "$conf/wmfs/.known.lock"
 	c=${XDG_CACHE_HOME:-$HOME/.cache}/glenfall; rm -f "$c/.claude/settings.json"; rmdir "$c/.claude" "$c" 2>/dev/null || : # what Claude made there stays
 	! have quickshell || quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
 	rm -rf "$conf/wmfs/overlay"

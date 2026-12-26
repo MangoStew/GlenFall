@@ -94,5 +94,6 @@ if [ -n "$cmd" ]; then
 	echo "== \$ $cmd"
 	sed '$a\' "$t/out"; grep -v '^\[window [0-9]*\]$' "$t/err"
 	[ $rc = 0 ] || echo "look: that command's exit status: $rc$left"
+	python3 "$(dirname "$0")/learn" --searched "$cmd" 2>/dev/null
 fi
 exit $rc
