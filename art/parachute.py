@@ -21,8 +21,9 @@ mask = mask.filter(ImageFilter.MinFilter(41)).filter(ImageFilter.MaxFilter(41)) 
 mask = mask.filter(ImageFilter.MinFilter(9))
 src = src.point(lambda v: 255 if v > 235 else v)
 
-# the pack on her back, and its straps; in the places of the drawing
+# the pack on the back of her helmet, and its strap; in the places of the drawing
 Z = 1910 / 1792
+UP = np.array((-75, -590))
 pack, pmask = Image.new("L", src.size, 255), Image.new("L", src.size, 0)
 
 
@@ -51,21 +52,21 @@ def ticks(img, p, way, lo, hi, step=1):
         pen(img, np.linspace(a, a + w_ * l, 5), np.linspace(1, .5, 5) * 0 + 3.2)
 
 
-top = curve((330, 1392), (420, 1350), (560, 1352), (640, 1372))
-left = curve((330, 1392), (262, 1440), (262, 1590), (318, 1668))
-bottom = curve((318, 1668), (400, 1722), (560, 1716), (650, 1690))
+top = curve(*np.array(((330, 1392), (420, 1350), (560, 1352), (640, 1372))) + UP)
+left = curve(*np.array(((330, 1392), (262, 1440), (262, 1590), (318, 1668))) + UP)
+bottom = curve(*np.array(((318, 1668), (400, 1722), (560, 1716), (650, 1690))) + UP)
 body = np.concatenate([left[::-1], top, bottom[::-1]])
 for img, v in ((pack, 255), (pmask, 255)):
     ImageDraw.Draw(img).polygon([tuple(a) for a in body], fill=v)
 pmask = pmask.filter(ImageFilter.MaxFilter(13))
-flap = curve((292, 1470), (400, 1512), (540, 1512), (640, 1492))
+flap = curve(*np.array(((292, 1470), (400, 1512), (540, 1512), (640, 1492))) + UP)
 ticks(pack, left, (1, .12), 26, 74)
 ticks(pack, bottom, (.05, -1), 14, 52)
 ticks(pack, flap, (-.03, 1), 10, 40)
 for l in (top, left, bottom):
     pen(pack, l, 9)
 pen(pack, flap, 7)
-pin = np.array((420, 1540)) * Z  # the flap's button
+pin = (np.array((385, 1542)) + UP) * Z  # the flap's button
 ImageDraw.Draw(pack).ellipse((*(pin - 17), *(pin + 17)), fill=255, outline=14, width=6)
 src = Image.composite(src, pack, mask)
 mask = ImageChops.lighter(mask, pmask)
@@ -84,10 +85,9 @@ def strap(upper, lower, seam):
     pen(src, lower, 7)
 
 
-# one from under the collar to the pack's foot, one round her belly, with a buckle
-strap(curve((760, 1432), (742, 1540), (668, 1610), (575, 1640)), curve((838, 1444), (822, 1590), (716, 1672), (592, 1702)), 0)
-strap(curve((566, 1600), (780, 1690), (1130, 1712), (1365, 1590)), curve((590, 1662), (790, 1752), (1130, 1772), (1342, 1652)), 0)
-q = [np.array(a) * Z for a in ((945, 1652), (1062, 1656), (1060, 1758), (941, 1752))]
+# round the helmet to the rim of its window, with a buckle
+strap(curve((426, 815), (540, 862), (670, 878), (797, 872)), curve((428, 882), (540, 930), (650, 946), (764, 940)), 0)
+q = [np.array(a) * Z for a in ((552, 838), (660, 854), (652, 954), (544, 936))]
 d = ImageDraw.Draw(src)
 d.polygon([tuple(a) for a in q], fill=255)
 for a, b in zip(q, q[1:] + q[:1]):
@@ -98,7 +98,7 @@ for a, b in zip(inner, inner[1:] + inner[:1]):
     pen(src, np.linspace(a, b, 30), 5)
 ticks(src, np.linspace(q[1], q[2], 26), (-1, 0), 8, 20)
 # where the lines are tied on
-tied = [np.array((372, 1385)) * Z, np.array((520, 1375)) * Z]
+tied = [np.array((292, 798)) * Z, np.array((392, 775)) * Z]
 
 box = mask.getbbox()
 k = 1180 * S / (box[3] - box[1])
