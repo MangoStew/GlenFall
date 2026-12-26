@@ -1,0 +1,227 @@
+#+TITLE: What was measured and learned
+
+GlenFall began inside Plan9Linux, as =experiments/wmfs=; these are its notes from there, oldest first. =warren= is Plan9Linux's own
+window manager, =agenttest= its jobs for agents. All in a VM, or headless, unless it says otherwise.
+
+* A stock Hyprland as files: wmfs (2026-12-25; headless only, no real screen yet)
+
+The question: can agents have =/wm= on somebody else's compositor, without a patch? Hyprland 0.55.4 from Guix, in a
+container without display or seat, inside a headless labwc (its headless backend alone has no buffers; Sway's xdg_wm_base is too old for it).
+
+- =test/files-test.sh=: 53 checks pass. By hand also =cat= and =echo= on a kernel mount, through p9d.
+- *Typing into a window that isn't current works, and nothing gets in between*: Hyprland runs one =eval= at a time, and
+  =send_shortcut= takes a window and a key's code. With a keymap of ours any character has a code. Two texts of 400
+  characters at once, to two windows, come out whole. The user's real keyboard in use meanwhile: untried.
+- wtype lost first letters where there was no other keyboard yet: programs get to know a keyboard only when it is there. So ours stays.
+- Covered and hidden windows have pictures (grim 1.5's =-T=, which takes Hyprland's stableId).
+- A fresh Sonnet 5.6 with nothing but =README= did six tasks (halves, sum of the clipboard, type a command elsewhere, hide,
+  wait for a window) in 8 commands and 90 s, all right, none stuck. One run, by one agent, in one conversation: no
+  comparison with =agenttest='s numbers. What it missed: a terminal's text, and knowing when a command is done.
+- It found that Hyprland moves a window at the screen's edge by a pixel when it changes workspace; hide and show now undo that.
+- An error on the kernel mount is "Unknown error 526", as p9d passes on only its text; =/wm/error= has the words.
+
+* Omarchy: wmfs on an installed desktop, and agents on it (2026-12-25 and 26)
+
+Omarchy 4.6.2 (Arch, Hyprland 0.57.2) from its ISO in a QEMU VM: 6 cores, 8 GB, virtio GPU. "Screen" is that VM's own, on
+the desktop as installed; "headless" is a second Hyprland in the same VM (=headless.sh=). *No real hardware.*
+
+- =./install.sh --tools= worked the first time, in 15 s. Then =setup.sh=. After a reboot wmfs was there by itself (tried once, in emulation).
+- =test/files-test.sh=: 73 of 73 here with Hyprland 0.55.4; on Omarchy 72 of 72 twice headless (before =fit=), 66 of 66 twice on the screen.
+- =p9msg run= in a new terminal 0.11 s (the first one 0.23 s), 30 ms in an open one; =windows= 2 ms; wmfs takes 12 MB.
+
+Agents (Sonnet 5.6, seconds in all and calls), with =agenttest='s jobs. The last column is =agent-test='s warren: the
+first two rows headless on the fast machine, the hard ones on the slow machine's screen. *So the hard rows compare machines
+as well as desktops.* One run each unless it says otherwise: read them as "about".
+
+| Job | Omarchy's screen | Omarchy headless | warren |
+|---+---+---+---|
+| type a command (screen: median of 5; headless: of 2) | 6.5 s, 2 | 7.0 s, 2 | 10.1 s, 5 |
+| workspace with three terminals: first | 5.9 s, 3 | 8.9 s, 3 | 13.7 s |
+| ... the next agent | 8.2 s, 3 | 7.3 s, 4 | 10.4 s |
+| ... alone | 6.6 s, 3 | 6.5 s, 3 | 13.7 s |
+| which window has the focus | 4.5 s, 2 | 4.7 s, 2 | |
+| two halves | 10.2 s, 4 | 7.0 s, 3 | |
+| hide all but one | 6.1 s, 3 | 5.7 s, 3 | |
+| grid of four | 10.9 s, 4 | 8.7 s, 4 | |
+| sum of the clipboard | 4.8 s, 3 | 6.1 s, 3 | |
+| wait for a window, move it (most of it waiting) | 28.2 s, 3 | 33.6 s, 4 | |
+| write a program and run it | 15.3 s, 4 | 14.9 s, 5 | 27 s, 6 |
+| a full-screen program and a code in a picture | 14.6 s, 7 | 14.8 s, 7 | 25 s, 7 |
+| workspace 4: three terminals and a picture | 12.8 s, 4 | 15.7 s, 6 | 38 s, 7 |
+| workspace 5, the next agent | 16.9 s, 6 | 15.4 s, 6 | 35 s, 6 |
+
+All 26 jobs of the last round were right. Earlier rounds weren't, and what they ran into was fixed (below); the checks of
+halves, grid and wait now also take a window whose frame fills the place. Whether the screen was locked during the five
+"type" runs isn't known. No equal here: the panel in Lua (warren's own), its layouts.
+
+Every hiccup, the VM's and the installer's:
+
+- =/dev/kvm=: no access; the =setfacl= that =run.sh= advises isn't on Guix. =chown= works until the VM closes (udev
+  then resets it): the =kvm= group in config.scm is the lasting way.
+- The monitor's =screendump= says "no surface" with a GL display: followed the install by the disk's size, typed the passphrase unseen.
+- The install is encrypted: a passphrase at each boot. With the ISO attached, the ISO boots first.
+- No Go in Omarchy; =install.sh= gets one itself.
+
+wmfs, fixed:
+
+- foot: output longer than the scrollback lost its start and gave nothing. Now what is left, and a note.
+- foot: F13 to F15 as our keys reached full-screen programs (a stray P). Now XF86Launch7 to 9.
+- foot 1.28 once says "no output" for the command that fills its window. Checked against the text.
+- fcitx5 sits before the keyboard, and Hyprland doesn't pass a changed keymap on: characters beyond ASCII were lost. A new
+  keyboard per keymap, and typing waits until it is current.
+- Hyprland resizes about the middle and rounds: a pixel off. Done twice.
+- X: the first keys to an X window from a Wayland one were lost. A harmless key first.
+- A locked screen: nothing gets the focus, and once the monitor is off a picture takes 5 s to fail. Agents puzzled over it
+  for 20 to 30 s. Now =host=, the error and =screens= (=on==) say so.
+- Title bars (Omarchy's plugin hyprbars, on floating windows): halves placed at the usable area's top covered the bar, and
+  agents nudged them three times. =frame= in =info=, and =fit=.
+- An agent looked again after =p9msg run= to be sure: 15 s and 7 calls. =README= says at its top now that =run= checks: 6.5 s and 2.
+
+The tests' own:
+
+- =HYPRLAND_INSTANCE_SIGNATURE= and =XDG_CONFIG_HOME= leaked into the container.
+- The headless desktop ended with the ssh that started it (=systemd-run --user= now). =tasks.py= started agents against
+  a desktop that was gone, 5 failures for nothing: it asks first now.
+- It shared the network, so two Xwaylands had display :0 and the screen's X programs opened in the wrong one. A network of its own.
+- =omarchy-launch-terminal= needs the whole session: headless takes =wmfs -term foot=.
+- ImageMagick on Omarchy has no default font: the vault job's picture wasn't made, and mpv opened no window. The font is named now.
+
+* Do agents get better by bettering their own tools? (2026-12-26, the same Omarchy)
+
+The claim to test: some 10x. =harder.py= (Plan9Linux, experiments/agenttest/hyprland) has five longer jobs, each with names, numbers, faults and places
+from a seed: six orders into a full-screen form that asks for a new code each time (orders); which of six services is at
+fault, mend and restart it (incident); sort nine terminals by how their command ended (triage); codes from pictures, and six
+windows in rows (vaults); two workspaces from nothing, with pictures (station). With nothing done, every one fails its check.
+
+=improve.py= gives an agent (Opus 5.6) the records of others' runs, their page (SKILL.md) and scripts, and a desktop to try
+things on; it writes a better page and scripts. Fresh agents then do jobs with new seeds. Three rounds, 14 to 19 minutes and
+about $3 to $4.50 each. What came of it: =look= (all of the desktop at once), =batch= (a list of steps, done, waited for and checked),
+=form= (a CSV into a form), and since round 3 a browser.
+
+Medians of 15 runs (5 jobs, 3 seeds, which no improver had seen), with KVM:
+
+| | right | seconds | calls | tokens written | $ a job (mean) |
+|---+---+---+---+---+---|
+| Sonnet 5.6, the page before | 15/15 | 31.1 | 9 | 2451 | 0.065 |
+| Sonnet 5.6, after round 2 | 15/15 | 13.5 | 3 | 747 | 0.024 |
+| Sonnet 5.6, after round 3 | 15/15 | 11.5 | 3 | 828 | 0.031 |
+
+Haiku 5.5, apart, as it ran emulated and headless (its seconds compare only with each other), 15 jobs with new seeds:
+
+| | right | seconds | calls | tokens written | $ a job (mean) |
+|---+---+---+---+---+---|
+| the page before | 13/15 | 31.4 | 8 | 3105 | 0.005 |
+| after round 3 | 15/15 | 21.4 | 5 | 1999 | 0.003 |
+
+An earlier comparison of Haiku (10/15 to 15/15) is void: two runs of the old page never found the page, and two of the new kit's had
+read the shell's history, with others' answers. Round 3's kit had 12/15 before that was mended: twice the page was looked for on the
+wrong machine, once a code in a picture was misread. Sonnet's runs with the new kits have neither fault.
+
+- *Not 10x in time: 2.3x after round 2, 2.7x after round 3.* Three calls of the model are some 6 s, and the page has to be read. In cost, with
+  the same model: 2 to 2.7x. A small model with good tools costs some 20x less than Sonnet with the old page, and was right in 27 of
+  30 jobs over both runs: near Sonnet, not its equal.
+- Yesterday's jobs (desk, hard), which no improver knew: 13.7 to 12.3 s, 4.5 to 2 calls, all 28 right. The gain is mostly for the
+  kinds of work that the kit was made from.
+- Round 1 alone halved calls and tokens, and made three of five jobs /slower/: its page's own example waited 30 s for a line that never
+  matched, and 60 s for the end of a server. Measure each round, on seeds that it hasn't seen.
+- "Open a browser, type youtube.com, search ThePrimeTime, and open the most recent video", one run each: Sonnet 90 s and 17 calls with
+  round 2's kit, which knew no browser; 34 s and 8 with round 3's; Haiku 39 s, 10 calls and $0.004. The right video by yt-dlp too.
+
+What the improvers asked of our side (WISHES), done since:
+
+- =win/N/text= of a full-screen program took 1.1 s, now 0.16: both of foot's answers are asked for at once. That alone took orders
+  from 77 to 37 s with the /old/ page.
+- Reads failed when ten came at once: Hyprland's socket lets few wait. Queued.
+- A hidden window's first picture was an old one. Taken twice.
+- =cmd= had no output after =clear=, or while top runs.
+- =p9msg shot -s= waits until a page rests; =p9msg -w FILE= takes a pipe.
+
+Not done: a page's text as =win/N/text= (scripts use ctrl-a ctrl-c), keys to a browser without the focus are lost without an
+error, =cmd= takes 1 s after a resize, =new= doesn't say which window came.
+
+Hiccups:
+
+- =/dev/kvm= went back to root when the VM closed. The first round ran in emulation (4 s for a terminal instead of 0.2).
+- The first improver was lost after 12 minutes: =agent()= didn't expect a refused command in the stream. Its scripts were replayed from its record.
+- A check of ours was wrong: station failed an agent that had cleared the terminal before =tail -f=. It is in no table here.
+- =ls= is eza in Omarchy: =tail $(ls -p ...)= got no names and waited 30 s for keys. =look= and =sh= run in a plain bash now.
+- files-test.sh's container had no =clear=: its test of that had tested nothing.
+- Our own login was in the VM during one run of 30 (none of the records has it). =headless.sh= hides the home now.
+- The check of incident looked up process numbers from outside of the container: always "not healthy" headless. Asked inside now.
+- The user's own first job (install Brave, by Haiku) hung 5 minutes: =sudo= asked for the password on workspace 2 while 1 showed, nobody knew, and
+  =batch= then said "all done and checked", as "error" was among what it waited for. Now =wait= shows a window that asks for a password, notifies the user and
+  goes on once it is typed (gives up after 2 minutes); a =[Y/n]= stops it at once, with the question; a status that isn't 0 is always told.
+  Tried headless in Omarchy with imitated prompts (5 cases). Then the user's second try, by Haiku, with the real =sudo=: Brave, SponsorBlock and
+  the podcast in 1 min 40 s, all in view.
+- But then Brave "disappeared": the page's own example said =show .=, which made a workspace named "." that no number key reaches. =.= is now the
+  workspace that shows, for =show=, =tile= and =columns= too. The page's examples have to be run before they are given out.
+- =browse= opens a tab in the browser that is open, and starts one only if there is none; =close= then closes that tab, and only if it is the one in front
+  (known by its title: a page that changes its title by itself, as YouTube going on to the next video, is left open). Tried headless with Brave, not by an agent.
+
+* Pressing by name (2026-12-26)
+
+=win/N/elements= lists a window's buttons, fields and links as the program tells screen readers (AT-SPI), and =press NAME= has the program press
+one itself: no pointer, no focus, also in a hidden window. What has no such action gets =tap=, a click after which pointer, focus and workspace go back.
+=test/elements-test.sh=, headless in Omarchy: 51 of 51, with GTK 3 and 4, Qt 6 and Brave; files-test.sh 80 of 80. Brave's 20 elements took 50 to 64 ms.
+Not on the screen yet, and by no agent.
+
+Hiccups:
+
+- Programs only tell if somebody asked: wmfs sets =org.a11y.Status IsEnabled= as it starts (the desktop remembers that, as =toolkit-accessibility=). Qt also hears
+  it later, Brave only as it starts, and it tells of its pages only with =--force-renderer-accessibility=.
+- GTK 4's check boxes have no action at all: a tap. Brave's actions have no names: the first is the click.
+- "Activate" on a field sends the form. A press there only puts the cursor in it.
+- A program that opens a dialog answers the press only when that is closed: no answer in a second counts as pressed.
+- To give the focus back took the pointer to the middle of that window (=cursor:no_warps=). The first test didn't see it, as it was there already.
+- Omarchy's accessibility bus runs by =dbus-broker=, which wants systemd: in the container =ATSPI_DBUS_IMPLEMENTATION=dbus-daemon=.
+
+* Voice, sentence by sentence (2026-12-26)
+
+=scripts/voice= listens, cuts at pauses (0.7 s), has Omarchy's =voxtype= transcribe each piece on the machine, and sends it with Return to the window
+that had the focus when it began, by =win/N/type=. Voxtype alone presses Return only when a recording ends. Tried with a recording (Kennedy's, public domain) and a
+virtual microphone, headless; not with a person speaking. A sentence takes 2 to 3 s to come.
+
+- While the window shows a permission question of Claude's, nothing is sent: Return would say yes.
+- =voxtype transcribe= has its progress in its output, before the text.
+
+How well it hears, on ten known sentences (80 words) as the microphone brings them at 30 % and at a normal level; words wrong, seconds for a sentence:
+
+| | 30 % | 30 %, made louder | normal | |
+|---+---+---+---+---|
+| whisper base.en (Omarchy's) | 34 | 20 | 11 | 2.4 to 2.9 s |
+| parakeet-tdt-0.6b-v3-Q8_0 | 5 | 7 | 3 | 1.2 to 1.9 s |
+| parakeet-ultra-Q8_0 | 6 | 6 | 3 | 1.3 to 1.9 s |
+
+whisper small.en didn't end in a minute. So parakeet v3, which also has 25 languages. Right Alt held (=voice hold=, =voice said=) and =voice= send to the Claude that last ran
+=look= or =batch=, whatever has the focus.
+
+- =voxtype setup model --set= wrote the parakeet model under =[whisper]=: the config is written by hand.
+- =voxtype status= says idle for a moment after a stop, before it transcribes: =record stop --wait=.
+- Our test took the microphone while the user was talking. The live dictation isn't for tests.
+
+Used by voice for real, the agent kept taking the user to the browser's workspace, and to stop some music took pictures and closed tabs. Why, and what is there now:
+
+- Brave Origin reads =brave-origin-flags.conf=, not =brave-flags.conf=: no element was ever told, so all went by focus and keys.
+- =tab=, =go=, =follow= and =page= took the focus, and it wasn't given back. An address now goes to the running browser by its own command (=win/N/ctl= =open=), while Hyprland's =focus_on_activate= is off for 3 s;
+  what still needs the focus borrows it (=borrow=, =return=: focus, workspace, pointer), and doesn't give it back if the user went elsewhere.
+- =media=: what plays, by MPRIS; =pause play toggle next previous stop=. A browser tells only one of its tabs that play.
+- The skill said to show the workspace first. Now: never switch.
+
+=quiet-test.sh=, in Brave Origin and Chrome, looks where the focus is every 20 ms while a browser on another workspace opens a page, follows a link, pauses and plays: it never moved.
+haiku, asked to put on another song there: 2 commands, 18 s; focus moved only for the moment of =look='s own terminal.
+
+=voice= without an open Claude starts one: =claude --model haiku '/wmfs WHAT WAS SAID'=. Tried with a stand-in for Claude, not by a person.
+
+"In the background", said in what one asks: =batch= then begins with the line =background=. All that it opens goes to a workspace of that name, which isn't shown, and it refuses to touch other windows or take the focus.
+
+- Hyprland: a command's windows go there by =exec_cmd='s rules; the new window of a browser that runs already only by a window rule for its class, which is on till that window has come.
+- What is typed gets into a page without the focus, also on a workspace that isn't shown; the browser's own keys (ctrl-l) don't: ctrl-l and an address went into the page's field. So =go= there is a new window, and the old one is closed.
+- =notify=, =win/N/ctl= =notify= and =ask=: notifications; a click shows the window. A password is asked for so.
+- =background-test.sh=, Brave Origin and Chrome, 29 each: windows, workspace and pointer of the user looked at every 20 ms, always the same. haiku by the words alone: the song in 3 commands, one notification, 314 looks the same.
+- =look='s and =sh='s terminals are always there now: they flashed on the screen.
+- Two agents that give one NAME to windows at once get in each other's way (=/tmp/look/names= is for all).
+
+* Apart from Plan9Linux (2026-12-26)
+
+- =install.sh= in an empty home in Omarchy, without Go there: 19 s with its download; a second run changes nothing, =remove= puts the files back.
+- =voxtype setup model --set= can't change the engine, so =setup/voxtype.py= writes the three lines.

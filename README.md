@@ -1,0 +1,79 @@
+<p align="center"><img src="art/glenfall.png" width="300" alt="Glenda, the Plan 9 bunny, in her space helmet, coming down under a parachute"></p>
+
+# GlenFall
+
+Tell Claude what to do on your desktop, by voice or in writing, and go on working.
+
+It opens programs and web pages, runs commands in terminals you can see, presses buttons by their
+names, fills in forms, plays and pauses music, arranges windows. It doesn't take your pointer or
+your focus for that, and what you ask for *in the background* happens where you don't see it.
+
+It is for **Hyprland 0.55 or later with a Lua configuration, such as [Omarchy](https://omarchy.org)**, and
+[Claude Code](https://claude.com/claude-code). Hyprland stays as it is: no patch, no plugin.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/MangoStew/GlenFall/main/install.sh | sh
+```
+
+or, to read it first:
+
+```sh
+git clone https://github.com/MangoStew/GlenFall
+GlenFall/install.sh
+```
+
+No root, unless a package is missing; it asks before that, and before it fetches the speech model
+(740 MB). Run it again to update. `GlenFall/install.sh remove` takes it all out.
+
+Then restart your browser once, open a new terminal, start `claude` and type `/wmfs`.
+
+## Use
+
+| | |
+|---|---|
+| `/wmfs play The Final Countdown on YouTube` | in Claude Code; after that just write |
+| hold **Right Alt**, speak, let go | goes to that Claude, whatever window you are in; if none is open, one starts |
+| **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
+| "... **in the background**" | it works on a workspace of its own, `background`. Your windows, tabs and focus stay, and a notification says when it is done. "Show me the background" shows it |
+
+If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
+
+Voice needs [voxtype](https://github.com/peteonrails/voxtype), which Omarchy has. What you say is
+transcribed on your machine.
+
+## How it works
+
+`wmfs` serves the desktop as files, by 9P, the protocol of Plan 9; `p9msg` reads and writes them:
+
+```sh
+p9msg -r windows                          # every window, a line each
+p9msg run 'uname -r'                      # in a new terminal; its output and exit status
+p9msg -w win/3/type 'hello'               # whatever has the focus
+p9msg -w win/3/elements 'press Save'
+p9msg -w media pause
+p9msg -r README                           # all the files
+```
+
+So any agent or script can use it, not only Claude. For whole jobs there are scripts: `p9msg script batch -h`.
+
+**Whoever can open these files can do what you can on your desktop.** The socket is in
+`$XDG_RUNTIME_DIR/p9/srv`, which only you can enter. Claude Code asks before it runs commands, unless you allowed them.
+
+## With Plan9Linux
+
+[Plan9Linux](https://github.com/MangoStew/Plan9Linux) is the other half: networks, processes, devices and whole
+desktops of other machines as files, and `p9wm`, a window system made of them. Neither needs the other. Together:
+
+- `p9msg` is the same in both, and finds whichever desktop runs.
+- With its `p9d`, `mount /srv/wsys /wm` gives these files to `cat`, `echo` and any program, and other machines can import them.
+
+## More
+
+- [docs/HACKING.org](docs/HACKING.org): the code, the tests, what is missing.
+- [docs/NOTES.org](docs/NOTES.org): what was measured and learned.
+
+MIT licence. Glenda was drawn by [Renée French](https://www.instagram.com/reneefrench/); her drawing is from
+[the Plan 9 site](https://9p.io/plan9/glenda.html), © Plan 9 Foundation, whose terms are there, not MIT.
+`art/parachute.py` drew the parachute and the pack.

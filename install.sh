@@ -1,0 +1,138 @@
+#!/bin/sh
+# GlenFall, for you alone and without root: builds it, puts it into ~/.local, and
+# has Hyprland start it. Run it again to update; what is there already stays.
+#	./install.sh [-y] [--no-voice] [--no-start]
+#	./install.sh remove
+#	curl -fsSL https://raw.githubusercontent.com/MangoStew/GlenFall/main/install.sh | sh
+# -y: yes to all questions. --no-start: not now, only from the next login on.
+set -eu
+repo=https://github.com/MangoStew/GlenFall
+yes= voice=1 start=1 remove=
+for a; do case $a in
+	-y) yes=1;; --no-voice) voice=;; --no-start) start=;; remove) remove=1;;
+	*) echo "install.sh [-y] [--no-voice] [--no-start] | remove" >&2; exit 2;;
+esac; done
+say() { printf '\033[1m%s\033[0m\n' "$*"; }
+die() { echo "install.sh: $*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+ask() { # QUESTION: yes, unless they say no; no if there is nobody to ask
+	[ -z "$yes" ] || return 0
+	(: </dev/tty) 2>/dev/null || { echo "$1 -- nobody to ask: no (-y for yes)"; return 1; }
+	printf '%s [Y/n] ' "$1" >/dev/tty; read -r r </dev/tty; case $r in [nN]*) return 1;; esac
+}
+[ "$(id -u)" != 0 ] || die "as yourself, not as root"
+bin=$HOME/.local/bin conf=${XDG_CONFIG_HOME:-$HOME/.config} data=${XDG_DATA_HOME:-$HOME/.local/share}
+
+hypr() { have hyprctl && hyprctl -i 0 "$@" 2>/dev/null; }
+cut_() { # FILE NAME: our lines out of it, from "NAME:" to "NAME."
+	[ -e "$1" ] || return 0
+	grep -q "^\(#\|--\) $2: " "$1" || return 0
+	grep -q "^\(#\|--\) $2\.$" "$1" || { echo "$1: the lines from \"$2:\" have no end that I know; take them out by hand"; return 0; }
+	t=$(mktemp) # and the empty line before them
+	awk -v n="$2" '$0 ~ "^(#|--) " n ": " {skip=1; held=0} !skip {if (held) print ""; held=0; if ($0=="") held=1; else print} skip && ($0=="# " n "." || $0=="-- " n ".") {skip=0} END {if (held) print ""}' "$1" >"$t"
+	if [ -s "$t" ]; then cat "$t" >"$1"; else rm -f "$1"; fi; rm -f "$t"; echo "$1: cleared"
+}
+if [ -n "$remove" ]; then
+	for f in "$HOME/.bashrc" "$conf/foot/foot.ini" "$conf/hypr/hyprland.lua"; do cut_ "$f" wmfs; done
+	for f in "$conf/hypr/hyprland.lua" "$conf/hypr/bindings.lua"; do cut_ "$f" wmfs-voice; done
+	for f in brave brave-origin chromium chrome; do cut_ "$conf/$f-flags.conf" wmfs; done
+	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
+	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
+	for f in batch form look voice; do rm -f "$conf/p9wm/scripts/$f"; done
+	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua"
+	rmdir "$HOME/.claude/skills/wmfs" "$conf/wmfs" "$conf/p9wm/scripts" "$conf/p9wm" 2>/dev/null || :
+	say "GlenFall is gone. Left as they are: voxtype's model and settings ($conf/voxtype/config.toml; before us: config.toml.before)."
+	exit
+fi
+
+# --- what it needs
+[ -e "$conf/hypr/hyprland.lua" ] || die "no $conf/hypr/hyprland.lua: it is for Hyprland 0.55 or later with a Lua configuration, as Omarchy has"
+need=
+for p in grim:grim wl-copy:wl-clipboard foot:foot python3:python; do have "${p%%:*}" || need="$need ${p#*:}"; done
+[ -e /usr/lib/at-spi-bus-launcher ] || [ -e /usr/libexec/at-spi-bus-launcher ] || ! have pacman || need="$need at-spi2-core"
+if [ -n "$need" ]; then
+	if have pacman && ask "It needs$need. Install with sudo pacman?"; then sudo pacman -S --needed --noconfirm $need
+	else die "install these first:$need"; fi
+fi
+
+# --- the source: beside this script, or fetched
+here=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || here=
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+if [ ! -e "$here/wmfs/hypr.go" ]; then
+	say "Fetching GlenFall"
+	here=$data/glenfall
+	curl -fsSL "$repo/archive/refs/heads/main.tar.gz" -o "$tmp/src.tgz"
+	mkdir "$tmp/src"; tar -xzf "$tmp/src.tgz" -C "$tmp/src" --strip-components=1
+	[ -e "$tmp/src/wmfs/hypr.go" ] || die "what came isn't GlenFall"
+	rm -rf "$here"; mkdir -p "$data"; mv "$tmp/src" "$here"
+fi
+
+# --- the programs
+go=$(command -v go || :)
+if [ -z "$go" ]; then
+	case $(uname -m) in x86_64) m=amd64;; aarch64) m=arm64;; *) die "no Go for $(uname -m): install it first";; esac
+	say "Fetching Go to build with (about 65 MB; it goes again afterwards)"
+	curl -fsSL 'https://go.dev/dl/?mode=json' -o "$tmp/go.json"
+	set -- $(python3 - "$tmp/go.json" $m <<'P'
+import json, sys
+for v in json.load(open(sys.argv[1])):
+    for f in v["files"]:
+        if v["stable"] and f["os"] == "linux" and f["arch"] == sys.argv[2] and f["kind"] == "archive":
+            print(f["filename"], f["sha256"]); sys.exit()
+P
+)
+	[ $# = 2 ] || die "can't find Go at go.dev: install it first"
+	curl -fsSL "https://go.dev/dl/$1" -o "$tmp/go.tgz"
+	echo "$2  $tmp/go.tgz" | sha256sum -c - >/dev/null || die "Go came damaged"
+	tar -xzf "$tmp/go.tgz" -C "$tmp"; go=$tmp/go/bin/go
+	export GOPATH="$tmp/gopath" GOCACHE="$tmp/gocache" GOFLAGS=-modcacherw
+fi
+say "Building"
+(cd "$here" && { [ ! -e "$tmp/go" ] || export XDG_CONFIG_HOME="$tmp"; }; CGO_ENABLED=0 "$go" build -trimpath -o "$tmp/bin/" ./wmfs ./p9msg)
+mkdir -p "$bin"; new=
+for f in wmfs p9msg; do
+	cmp -s "$tmp/bin/$f" "$bin/$f" && continue
+	[ ! -e "$bin/$f" ] || cp "$bin/$f" "$bin/$f.old"
+	cp "$tmp/bin/$f" "$bin/$f.new"; mv "$bin/$f.new" "$bin/$f"; new=1; echo "$bin/$f"
+done
+case :$PATH: in *:"$bin":*) ;; *) PATH=$bin:$PATH; export PATH; echo "Note: $bin isn't in your PATH: add it, or Claude won't find p9msg";; esac
+
+say "Setting up"
+sh "$here/setup/setup.sh"
+sh "$here/setup/agent.sh" install
+# browsers tell the names of what is in a page only if they are asked to as they start
+for p in brave:brave brave-origin:brave-origin chromium:chromium google-chrome-stable:chrome; do
+	have "${p%%:*}" || continue
+	f=$conf/${p#*:}-flags.conf
+	if grep -qs -e '^--force-renderer-accessibility' "$f"; then echo "$f: there already"; continue; fi
+	[ ! -s "$f" ] || [ -z "$(tail -c 1 "$f")" ] || echo >>"$f"
+	printf '# wmfs: buttons and links of pages are pressed by name\n--force-renderer-accessibility\n# wmfs.\n' >>"$f"; echo "$f: added (counts when that browser starts next)"
+done
+
+# --- voice
+if [ -n "$voice" ] && ! have voxtype; then echo "No voxtype, so no voice: install it (Omarchy: Setup > Dictation; AUR: voxtype), then run this again."; voice=; fi
+if [ -n "$voice" ]; then
+	m=parakeet-tdt-0.6b-v3-Q8_0.gguf ok=1
+	if [ ! -e "$data/voxtype/models/$m" ]; then
+		if ask "Voice: fetch a speech model that hears far better than the usual one (740 MB)? Speech stays on this machine."; then
+			voxtype setup --download --model $m --no-post-install || { ok=; echo "The model didn't come; voice works with the one you have."; }
+		else ok=; fi
+	fi
+	[ -z "$ok" ] || python3 "$here/setup/voxtype.py" $m || :
+	mkdir -p "$conf/wmfs"; cp "$here/setup/voice.lua" "$conf/wmfs/"
+	f=$conf/hypr/hyprland.lua; [ ! -e "$conf/hypr/bindings.lua" ] || f=$conf/hypr/bindings.lua
+	if grep -qs 'wmfs-voice:' "$conf/hypr/hyprland.lua" "$conf/hypr/bindings.lua"; then echo "$f: voice is there already"
+	else printf '\n-- wmfs-voice: hold Right Alt and talk to Claude\ndofile("%s/wmfs/voice.lua")\n-- wmfs-voice.\n' "$conf" >>"$f"; echo "$f: voice added"; fi
+fi
+
+# --- now
+if [ -n "$start" ] && hypr version >/dev/null; then
+	if [ -n "$new" ] && pkill -u "$(id -u)" -x wmfs; then sleep 0.5; fi
+	pgrep -u "$(id -u)" -x wmfs >/dev/null || hypr dispatch "hl.dsp.exec_cmd(\"$bin/wmfs\")" >/dev/null
+	i=0; until "$bin/p9msg" -r host >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 50 ] || die "wmfs doesn't answer; run it in a terminal to see why: $bin/wmfs"; sleep 0.1; done
+	"$bin/p9msg" -r host
+fi
+have claude || echo "Note: no claude here. Claude Code: https://claude.com/claude-code"
+say "Done."
+echo "Open a new terminal, start claude, type /wmfs and say what you want.${voice:+ Or hold Right Alt and say it.}"
+echo "Restart your browser once, so that pages can be read. To undo all: install.sh remove"

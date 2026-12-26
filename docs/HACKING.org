@@ -1,0 +1,43 @@
+#+TITLE: The code of GlenFall
+
+- =wmfs/=: the server. =main.go= the files, =host.go= what they ask of a compositor, =hypr.go= Hyprland's sockets and Lua;
+  =elements.go= buttons and fields by AT-SPI, =quiet.go= what needs no focus (addresses, =media=), the background, and the focus borrowed,
+  =notify.go= notifications, =keys.go= and =wayland.go= a keyboard of our own, =terminal.go= foot's text.
+- =p9msg/=: the client. =internal/=: 9P, D-Bus. Only Go's standard library.
+- =scripts/=: =look=, =batch=, =form=, =voice=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
+- =setup/=: what =install.sh= calls. =agent.sh ssh USER@HOST --= runs claude here with the desktop there.
+- =internal/= and =p9msg/= began as Plan9Linux's (its commit 11a54ff). A change to the protocol or to =p9msg= belongs in both.
+
+* What to know
+
+- Text for a window goes there whichever has the focus: Hyprland does one =eval= at a time, so nothing of the user's gets in
+  between. From one X window to another the focus changes for a moment. A click always takes the focus and the pointer.
+- =win/N/text=, =cmd= and =p9msg run= are for foot with bash: foot hands over its text at a key that no keyboard has, and
+  =shell.bash= says when a command starts and ends. Other terminals: a picture only.
+- =fit= fills a place with title bar and border too, =place= without them. Behind a locked screen what would go to the lock
+  (focus, clicks, keys for no window) is refused; the rest works, so whoever has the files can still run commands.
+- Brave Origin reads =brave-origin-flags.conf=, Brave =brave-flags.conf=: each needs =--force-renderer-accessibility=, or it tells no names.
+
+* Tests
+
+#+begin_src sh
+go vet ./... && go test ./...
+test/files-test.sh		# all files, in a container without a display; Guix, or bwrap, labwc and xterm
+test/elements-test.sh		# pressing by name: GTK, Qt, Brave. This and the next two on a machine with Hyprland,
+test/quiet-test.sh		# a browser on another workspace: does the focus ever move?
+test/background-test.sh		# "in the background": does anything of the user's ever change?
+#+end_src
+
+The last three take wmfs and p9msg from PATH, start a Hyprland without a screen (=headless.sh=), and don't touch yours. By ssh: in =systemd-run --user --wait --pipe=.
+Don't run two of them that give windows the same NAME at once: =/tmp/look/names= is for all.
+=setup/try.sh=: a small Hyprland with it on a free tty, from Guix.
+
+* Missing
+
+- [ ] A person's word on all of it: voice, "in the background" and the notifications were tried headless, and by Claude, more than by hand.
+- [ ] Real hardware (so far: Omarchy in a VM), two monitors, other scales, a keyboard in use meanwhile.
+- [ ] Voice in a Hyprland that isn't Omarchy: its bindings load, more isn't tried.
+- [ ] NAMEs for each agent: two at once get in each other's way.
+- [ ] The user moves the mouse, and Claude stops.
+- [ ] Terminals other than foot, shells other than bash; events of windows that move; a page's text as a file.
+- [ ] Other compositors: =host.go= is what one must do.

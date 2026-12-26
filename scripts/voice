@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""voice: listens until you run it again, and sends each sentence, with Return,
+to the Claude that uses the skill wmfs, whatever has the focus. If no Claude is
+open it starts one with that skill (haiku; or VOICE_MODEL). A pause ends a sentence. Saying "stop listening" ends it too. voice WIN: to that window.
+The speech stays on this machine: voxtype transcribes. While Claude asks for a
+permission nothing is sent: Return would say yes.
+
+voice hold ... voice said   the same for a key held down: hold begins, said ends
+
+-p SECONDS   how long a pause ends a sentence (0.7)
+-f FILE.wav  from a file instead of the microphone (16 kHz, mono), to try it
+"""
+import argparse, array, collections, fcntl, math, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time, wave
+
+RATE, FRAME = 16000, 320  # 20 ms
+run = os.environ.get("XDG_RUNTIME_DIR") or sys.exit("voice: no XDG_RUNTIME_DIR")
+pidfile = os.path.join(run, "wmfs-voice.pid")
+
+
+def tell(text):
+    print("voice:", text, flush=True)
+    if not args.file:
+        subprocess.run(["notify-send", "-a", "voice", "-h", "string:x-canonical-private-synchronous:voice", "Voice", text], stderr=subprocess.DEVNULL, check=False)
+
+
+def p9(*a):
+    r = subprocess.run(["p9msg", *a], capture_output=True, text=True)
+    if r.returncode:
+        raise OSError(r.stderr.strip() or "p9msg failed")
+    return r.stdout
+
+
+def other():
+    """The voice that listens already, or None."""
+    try:
+        pid = int(open(pidfile).read())
+        return pid if b"voice" in open(f"/proc/{pid}/cmdline", "rb").read() else None
+    except (OSError, ValueError):
+        return None
+
+
+def sentences(frames, pause):
+    """Cuts sound at the pauses. Speech is what is well above the quietest of
+    late, and not far below the loudest: some microphones are silent till one speaks."""
+    before, quiet = collections.deque(maxlen=15), collections.deque([60.0] * 25, maxlen=250)
+    said, still, loud, peak = None, 0, 0, 0.0
+    for f in frames:
+        a = array.array("h", f)
+        level = math.sqrt(sum(x * x for x in a) / len(a))
+        floor = sorted(quiet)[len(quiet) // 10]
+        peak = max(level, peak * 0.998)  # half of it after 7 s
+        speech = level > max(12, 3 * floor, 0.1 * peak)
+        if not speech or said is None:
+            quiet.append(level)
+        if said is None:
+            before.append(f)
+            loud = loud + 1 if speech else 0
+            if loud >= 4:
+                said, still = list(before), 0
+                before.clear()
+            continue
+        said.append(f)
+        loud += speech
+        still = 0 if speech else still + 1
+        if still * 0.02 >= pause or len(said) * 0.02 > 50:
+            if loud >= 12:  # a quarter of a second: no click or cough
+                yield b"".join(said)
+            said, loud = None, 0
+    if said and loud >= 12:
+        yield b"".join(said)
+
+
+def louder(pcm):
+    """As loud as the models are used to: many microphones are set very low."""
+    a = array.array("h", pcm)
+    top = sorted(map(abs, a))[int(len(a) * 0.999)] or 1
+    by = min(60, 20000 / top)
+    return pcm if by <= 1 else array.array("h", [max(-32768, min(32767, round(x * by))) for x in a]).tobytes()
+
+
+def words(pcm):
+    with tempfile.NamedTemporaryFile(suffix=".wav", dir=run) as t:
+        with wave.open(t, "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
+            w.writeframes(louder(pcm))
+        t.flush()
+        r = subprocess.run(["voxtype", "-q", "transcribe", t.name], capture_output=True, text=True)
+    if r.returncode:
+        tell("voxtype: " + r.stderr.strip()[-200:])
+        return ""
+    s = re.sub(r"[\[(*][^\])*]*[\])*]", " ", re.sub(r"(?s)^.*?Processing \d+ samples[^\n]*\s*", "", r.stdout))  # its progress; [BLANK_AUDIO] (music)
+    s = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", s).split())
+    return s if re.search(r"\w", s) else ""
+
+
+def stat(pid):
+    """Its name and its parent."""
+    s = open(f"/proc/{pid}/stat").read()
+    return s[s.index("(") + 1:s.rindex(")")], int(s[s.rindex(")") + 2:].split()[1])
+
+
+def claude():
+    """The line in windows of the Claude to talk to: the one that last ran look
+    or batch, else one with wmfs in its title, else the one begun last."""
+    try:
+        used = int(open("/tmp/look/claude").read())
+    except (OSError, ValueError):
+        used = 0
+    lines = p9("-r", "windows").splitlines()
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if stat(pid)[0] != "claude":
+                continue
+            up = int(pid)
+            began = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19])
+            while up > 1:
+                up = stat(up)[1]
+                here = [l for l in lines if l.endswith(f" pid={up}")]
+                if len(here) == 1:
+                    found.append((int(pid) == used, "wmfs" in here[0], began, here[0]))
+                    break
+        except (OSError, ValueError):
+            continue
+    return max(found)[3] if found else None
+
+
+def deliver(text):
+    """To the Claude to talk to; if none is open one is started, with it."""
+    with open(os.path.join(run, "wmfs-voice.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # what is said while it starts waits, and starts no other
+        line = claude()
+        if line:
+            return send(re.match(r"id=(\d+)", line)[1], text)
+        ask = shlex.quote("/wmfs " + text)
+        if re.search(r"\bin (the )?background\b", text, re.I):
+            os.environ["P9BACKGROUND"] = "1"  # Claude's own terminal too
+        p9("run", "-b", f"claude --model {os.environ.get('VOICE_MODEL', 'haiku')} {ask}")
+        for _ in range(100):
+            time.sleep(0.1)
+            if claude():
+                return time.sleep(1)  # till it reads its keys
+        raise OSError("Claude didn't start")
+
+
+def asking(win):
+    """Does Claude wait there for a yes?"""
+    try:
+        last = [l for l in p9("-r", f"win/{win}/text").splitlines() if l.strip()][-20:]
+    except OSError:
+        return False
+    return any(re.search(r"^\W*❯\s*1\.|\bpassw(or)?d\b.*:\s*$|\[[yY]/[nN]\]\s*$", l) for l in last)
+
+
+def send(win, text):
+    told = False
+    while asking(win):
+        if not told:
+            tell(f"waits: that window asks something. Answer it there, then this is sent: {text}")
+        told = True
+        time.sleep(0.5)
+    p9("-w", f"win/{win}/type", text)
+    time.sleep(0.15)  # or Claude takes both for something pasted, and Return for a line break
+    p9("-w", f"win/{win}/keys", "return")
+    print(">", text, flush=True)
+
+
+def each(todo, win):
+    while (pcm := todo.get()) is not None:
+        text = words(pcm)
+        if re.fullmatch(r"\W*stop listening\W*", text, re.I):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
+        if text:
+            try:
+                send(win, text) if win else deliver(text)
+            except OSError as e:
+                tell(f"not sent ({e}): {text}")
+                if win and not re.search(rf"^id={win} ", p9("-r", "windows"), re.M):
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    return
+
+
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("win", nargs="?", metavar="WIN|hold|said")
+ap.add_argument("-p", type=float, default=0.7, dest="pause")
+ap.add_argument("-f", dest="file")
+args = ap.parse_args()
+
+heard = os.path.join(run, "wmfs-said")
+if args.win == "hold":
+    os.execvp("voxtype", ["voxtype", "record", "start", "--file=" + heard, "--no-auto-submit"])
+if args.win == "said":
+    if not os.environ.get("VOICE_TEST"):
+        r = subprocess.run(["voxtype", "record", "stop", "--wait"], capture_output=True, text=True)
+        if r.returncode not in (0, 3):  # 3: there was nothing to hear
+            tell("voxtype: " + (r.stderr.strip()[-200:] or f"failed, {r.returncode}"))
+            sys.exit(1)
+    try:
+        mine = f"{heard}.{os.getpid()}"
+        os.rename(heard, mine)
+        text = " ".join(open(mine).read().split())
+        os.unlink(mine)
+    except OSError:
+        sys.exit("voice: nothing was heard")
+    if text:
+        try:
+            deliver(text)
+        except OSError as e:
+            tell(f"not sent ({e}): {text}")
+    sys.exit(0)
+if not args.file and (pid := other()):
+    os.kill(pid, signal.SIGTERM)
+    sys.exit(0)
+try:
+    lines = p9("-r", "windows").splitlines()
+except OSError as e:
+    sys.exit(f"voice: {e}: does wmfs run?")
+win, title = args.win, "Claude"
+if win:
+    line = next((l for l in lines if l.startswith(f"id={win} ")), None)
+    if not line:
+        sys.exit(f"voice: no window {win}")
+    title = re.search(r'title="((?:[^"\\]|\\.)*)"', line)[1]
+todo = queue.Queue()
+worker = threading.Thread(target=each, args=(todo, win), daemon=True)
+worker.start()
+if args.file:
+    with wave.open(args.file) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (RATE, 1, 2), "16 kHz, mono, 16 bit"
+        sound = w.readframes(w.getnframes()) + bytes(2 * RATE)
+    for s in sentences((sound[i:i + 2 * FRAME] for i in range(0, len(sound) - 2 * FRAME, 2 * FRAME)), args.pause):
+        todo.put(s)
+    todo.put(None)
+    worker.join()
+    sys.exit(0)
+mic = subprocess.Popen(["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16", "--raw", "-"], stdout=subprocess.PIPE)
+
+
+def end(*_):
+    mic.terminate()
+
+
+signal.signal(signal.SIGTERM, end)
+signal.signal(signal.SIGINT, end)
+with open(pidfile, "w") as f:
+    f.write(str(os.getpid()))
+tell(f"listening, for \"{title}\". Each sentence is sent. The same key stops it")
+try:
+    for s in sentences(iter(lambda: mic.stdout.read(2 * FRAME), b""), args.pause):
+        todo.put(s)
+finally:
+    mic.terminate()
+    os.unlink(pidfile)
+todo.put(None)
+worker.join(10)  # what was said before the end
+tell("stopped, the microphone is off")
