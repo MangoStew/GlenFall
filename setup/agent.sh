@@ -17,7 +17,7 @@ install)
 		cp "$f" "$n"
 	done
 	sed 's/^The desktop is another machine: .*/The desktop is that of this machine./' "$here/skill/SKILL.md" >"$HOME/.claude/skills/wmfs/SKILL.md"
-	echo "installed: the skill wmfs, and look, batch, form, voice and speech in $scripts";;
+	echo "installed: the skill wmfs, and look, batch, form, voice, speech and swarm in $scripts";;
 ssh)
 	shift; T=$(mktemp -d); s=
 	trap '[ -z "$s" ] || kill $s 2>/dev/null; rm -rf "$T"' EXIT

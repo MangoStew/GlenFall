@@ -43,6 +43,7 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | `/wmfs play The Final Countdown on YouTube` | in Claude Code; after that just write |
 | hold **Right Alt**, speak, let go | goes to that Claude, whatever window you are in; if none is open, one starts |
 | **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
+| "Do these **with a swarm**: ..." | several Claudes at once, hidden; the one you talk to hands out the work and gives you one answer. Tasks that use the same program go to one of them. Some 25% faster for small things, little for bigger ones, at 2 to 3 times the use of your plan |
 | "... **in the background**" | it works on a workspace you don't use; see below |
 
 When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, what Claude is doing right now, and its

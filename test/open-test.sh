@@ -19,6 +19,16 @@ shows() { p9msg -r workspaces | grep "name=\"$1\" " | grep -q shown=yes; }
 p9msg -w new "${BRAVE:-brave} --no-sandbox --no-first-run --password-store=basic --force-renderer-accessibility file://$H/one.html"
 until_ of "$B" ; until_ sh -c 'p9msg -r windows | grep -q "Page one"'; w=$(of "$B" | tail -1)
 b "start a . - $X"; ok "start: none is open, so one is started" test "$(n $T)" = 1; t=$(of $T)
+p9msg -w win/$t/ctl focus; sleep 0.3; echo 'mine' | p9msg -w clipboard; wt() { p9msg -r windows | grep focused=yes | sed 's/^id=\([0-9]*\).*/\1/'; }
+( while [ ! -e $HD/enough ]; do wt; sleep 0.02; done >$HD/focus ) & wa=$!
+cat >$H/long.html <<X
+<title>Long</title><h1>Long page</h1><p>Pears cost <a href=one.html>five</a> euros.</p><ul><li>first</li><li>second</li></ul><table><tr><th>one<th>two<tr><td>a<td>b</table><p style="display:none">never seen</p><input aria-label="Your name"><script>setInterval(()=>{if(String(getSelection()).length)document.title="SELECTED"},20)</script>
+X
+b "browse lg . - file://$H/long.html" "page lg"; o1=$out; ok "page: the text" grep -qx "Pears cost five euros." <<<"$out"; ok "a table's row is a line" grep -q "^a.b$" <<<"$out"
+hid() { ! grep -q "never seen" <<<"$out"; }; sel() { ! p9msg -r windows | grep -q SELECTED; }; ok "not what is hidden" hid; ok "nothing was selected" sel
+b "page lg pears"; ok "page: lines like it" grep -q "Pears cost five euros" <<<"$out"
+b "close lg"; ok "close: the tab is gone, the window stays" sh -c "p9msg -r windows | grep '^id=$w ' | grep -q 'Page one'"
+touch $HD/enough; wait $wa; out="$o1 -- $out -- focus: $(sort $HD/focus | uniq -c | tr '\n' ' ')"; ok "the focus never moved ($(wc -l <$HD/focus) looks)" test "$(sort -u $HD/focus)" = "$t"; ok "the clipboard is as it was" test "$(p9msg -r clipboard)" = mine
 p9msg -w workspaces 3; until_ shows 3
 b "browse web . - file://$H/two.html"; ok "browse: the open browser comes to workspace 3" on $w 3; ok "a tab there, no second window" test "$(n "$B")" = 1; ok "with the page" sh -c 'p9msg -r windows | grep -q "Page two"'; ok "the user stays on 3" shows 3
 b "start b . - $X"; ok "start: the open one comes too" on $t 3; ok "no second one" test "$(n $T)" = 1; ok "it is in front" sh -c "p9msg -r windows | grep '^id=$t ' | grep -q focused=yes"

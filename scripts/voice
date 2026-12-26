@@ -161,6 +161,8 @@ def claude():
             up = int(pid)
             if re.search(rb"\0(--bg-|bg-|daemon\0)", open(f"/proc/{pid}/cmdline", "rb").read()):
                 continue  # its helpers
+            if b"\0WMFS_LOOK=" in b"\0" + open(f"/proc/{pid}/environ", "rb").read():
+                continue  # an agent of a swarm
             began = int(open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[19])
             while up > 1:
                 up = stat(up)[1]
@@ -207,7 +209,7 @@ def read(file):
         return ""
 
 
-STEPS = {"browse": "Opening {2}", "window": "Opening {2}", "tab": "Opening {0}", "go": "Opening {0}", "start": "Starting {2}", "open": "Running {2}", "sh": "Running {}",
+STEPS = {"swarm": "{}", "browse": "Opening {2}", "window": "Opening {2}", "tab": "Opening {0}", "go": "Opening {0}", "start": "Starting {2}", "open": "Running {2}", "sh": "Running {}",
          "restart": "Restarting {}", "page": "Reading the page", "elements": "Reading the page", "follow": "Opening \u201c{0}\u201d", "press": "Pressing \u201c{0}\u201d",
          "fill": "Filling in {0}", "find": "Looking for {0}", "wait": "Waiting for it to finish", "close": "Closing what is done", "type": "Typing", "text": "Typing",
          "keys": "Pressing keys", "tap": "Clicking", "click": "Clicking", "double": "Clicking", "scroll": "Scrolling", "media": "Music and videos", "shot": "Taking a picture",
@@ -224,7 +226,7 @@ def step():
         a = rest.split(" ", 3)
         rest = a[3] if len(a) > 3 else a[0]
         rest = re.sub(r"^https?://(www\.)?", "", rest)
-    elif verb not in ("sh", "restart"):
+    elif verb not in ("sh", "restart", "swarm"):
         rest = re.sub(r"^https?://(www\.)?", "", rest.partition(" ")[2])
         if verb == "fill":
             rest = rest.partition(" = ")[0]
@@ -338,6 +340,8 @@ def done(mark=None):
 
 def ours():
     """Runs as a hook of the Claude that was spoken to, and it hasn't answered yet?"""
+    if os.environ.get("WMFS_LOOK"):
+        return False
     try:
         to, pid = int(open(spoken).read().split()[0]), os.getpid()
         while to and pid > 1 and pid != to:

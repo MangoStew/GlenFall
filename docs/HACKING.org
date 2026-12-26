@@ -26,6 +26,9 @@
 - =voice= starts Claude in =~/.cache/glenfall= with =--settings ~/.config/wmfs/claude.json=: rules in a folder's own settings count only once it is trusted, and the home folder is never remembered as that.
 - =scripts/speech=: voxtype with an API of OpenAI's kind (=whisper.mode = remote=); the key is in =~/.config/wmfs/speech.env=, given to voxtype's service by a drop-in.
 - =browse= and =start= use what is open (=browser=, =opened= in =batch=) and =bring= it to the workspace that shows; such windows are in =/tmp/look/used=, and =close NAME= leaves them.
+- =scripts/swarm= groups tasks by program (no program is in two groups), starts a =claude -p= for each with the rights of the Claude that calls it, and waits. =WMFS_LOOK= is an agent's own =/tmp/look=;
+  =flock= on =/tmp/look/focus= lets one of them at a time have the focus.
+- =win/N/page= (=page.go=): a page's text from AT-SPI, for =batch='s =page=. Only if that is empty: ctrl-a, ctrl-c, with the focus.
 - Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
   answer) and =voice answer= (shows it). But a session that Claude Code moves to its background agents loses a skill's hooks, so =voice follow= reads the session's log
   (=~/.claude/projects/*/*.jsonl=) for each step and the answer; what =batch= is at is in =/tmp/look/doing=. They show in =overlay/shell.qml=, by =quickshell ipc=, else by notify-send. Nothing is written to the user's Claude settings.
@@ -38,6 +41,7 @@ test/files-test.sh		# all files, in a container without a display; Guix, or bwra
 test/elements-test.sh		# pressing by name: GTK, Qt, Brave. This and the next three on a machine with Hyprland,
 test/quiet-test.sh		# a browser on another workspace: does the focus ever move?
 test/background-test.sh		# "in the background": does anything of the user's ever change?
+test/swarm-test.sh		# which agent gets which task; needs only python
 test/open-test.sh		# is what is open already used, and brought along?
 #+end_src
 
@@ -47,7 +51,7 @@ Don't run two of them that give windows the same NAME at once: =/tmp/look/names=
 
 * Missing
 
-- [ ] NAMEs for each agent: two at once get in each other's way.
+- [ ] NAMEs for each agent that =swarm= didn't start: two at once get in each other's way.
 - [ ] The user moves the mouse, and Claude stops.
-- [ ] Terminals other than foot, shells other than bash; events of windows that move; a page's text as a file.
+- [ ] Terminals other than foot, shells other than bash; events of windows that move.
 - [ ] Other compositors: =host.go= is what one must do.

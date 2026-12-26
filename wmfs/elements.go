@@ -278,6 +278,9 @@ type reading struct {
 	slot chan bool
 	end  time.Time
 
+	most  int  // elements
+	words bool // only what is written there: no places, no actions
+
 	mu    sync.Mutex
 	count int
 	more  bool // there was no time or room for all
@@ -293,7 +296,7 @@ func (r *reading) room() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.count++
-	if r.count > maxElements || time.Now().After(r.end) {
+	if r.count > r.most || time.Now().After(r.end) {
 		r.more = true
 	}
 	return !r.more
@@ -324,6 +327,9 @@ func (r *reading) look(at ref, deep int) *element {
 	wg.Go(func() { e.name, _ = str(r.call(e, props, "Get", "ss", atspi+"Accessible", "Name")) })
 	wg.Go(func() { kids = refs(r.call(e, atspi+"Accessible", "GetChildren", "")) })
 	wg.Go(func() {
+		if r.words {
+			return
+		}
 		v, err := r.call(e, atspi+"Component", "GetExtents", "u", uint32(1)) // from the window's corner
 		if p, _ := first(v).([]any); err == nil && len(p) == 4 {
 			for i, to := range []*int{&e.x, &e.y, &e.w, &e.h} {
@@ -338,7 +344,7 @@ func (r *reading) look(at ref, deep int) *element {
 	if deep <= 0 || e.lost || !e.is(stVisible) {
 		return e
 	}
-	if control.MatchString(e.role) {
+	if control.MatchString(e.role) && !r.words {
 		wg.Go(func() {
 			v, err := r.call(e, atspi+"Action", "GetActions", "")
 			l, _ := first(v).([]any)
@@ -397,44 +403,11 @@ var errNoElements = errors.New("this program doesn't tell its elements: use pict
 // of is what is in a window: its controls, from top to bottom as the program
 // has them, and if those are all.
 func (a *elements) of(w Win) (l []*element, more bool, err error) {
-	c, err := a.bus()
+	r := &reading{most: maxElements, end: time.Now().Add(maxReading)}
+	top, err := a.tree(w, r)
 	if err != nil {
 		return nil, false, err
 	}
-	r := &reading{c: c, slot: make(chan bool, 64), end: time.Now().Add(maxReading)}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	var frames []*element
-	_, run := box(w.Pid)
-	for _, app := range refs(c.Call(atspi+"Registry", atRoot, atspi+"Accessible", "GetChildren", "")) {
-		wg.Go(func() {
-			v, err := c.Call(dbus.Name, dbus.Path, dbus.Name, "GetConnectionUnixProcessID", "s", app.owner)
-			pid, _ := first(v).(uint32)
-			if err != nil {
-				return
-			}
-			if int(pid) != w.Pid { // a Flatpak is on this bus by a helper
-				if run == "" {
-					return
-				}
-				if _, r := box(int(pid)); r != run {
-					return
-				}
-			}
-			for _, k := range refs(c.Call(app.owner, app.path, atspi+"Accessible", "GetChildren", "")) {
-				f := r.look(k, 0)
-				mu.Lock()
-				frames = append(frames, f)
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	f, err := frameOf(frames, w)
-	if err != nil {
-		return nil, false, err
-	}
-	top := r.look(ref{f.owner, f.path}, 60)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.ids == nil {
@@ -467,6 +440,48 @@ func (a *elements) of(w Win) (l []*element, more bool, err error) {
 		return nil, false, errNoElements
 	}
 	return l, r.more, nil
+}
+
+// tree is all that is in a window, as r wants it.
+func (a *elements) tree(w Win, r *reading) (*element, error) {
+	c, err := a.bus()
+	if err != nil {
+		return nil, err
+	}
+	r.c, r.slot = c, make(chan bool, 64)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	var frames []*element
+	_, run := box(w.Pid)
+	for _, app := range refs(c.Call(atspi+"Registry", atRoot, atspi+"Accessible", "GetChildren", "")) {
+		wg.Go(func() {
+			v, err := c.Call(dbus.Name, dbus.Path, dbus.Name, "GetConnectionUnixProcessID", "s", app.owner)
+			pid, _ := first(v).(uint32)
+			if err != nil {
+				return
+			}
+			if int(pid) != w.Pid { // a Flatpak is on this bus by a helper
+				if run == "" {
+					return
+				}
+				if _, r := box(int(pid)); r != run {
+					return
+				}
+			}
+			for _, k := range refs(c.Call(app.owner, app.path, atspi+"Accessible", "GetChildren", "")) {
+				f := (&reading{c: r.c, slot: r.slot, most: 1, end: r.end}).look(k, 0)
+				mu.Lock()
+				frames = append(frames, f)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	f, err := frameOf(frames, w)
+	if err != nil {
+		return nil, err
+	}
+	return r.look(ref{f.owner, f.path}, 60), nil
 }
 
 // frameOf is which of a program's windows is this one, if that is certain.

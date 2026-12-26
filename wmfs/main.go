@@ -114,6 +114,8 @@ win/N/elements     its buttons, fields, links, menus, one a line: NUMBER ROLE
                    Chromium and its kin tell their pages only if started with
                    --force-renderer-accessibility: new adds that by itself. One
                    that runs without it has pages=untold in windows; see reopen
+win/N/page         what is written on a browser's page, a line for each paragraph;
+                   nothing is selected for it, and the focus stays
 win/N/ctl          write one of these:
     fit X Y W H       move and size it so that it fills that with its title bar
                       and border: for halves, corners, grids, the usable part
@@ -591,6 +593,7 @@ func (d *desk) dir(id string) srv9p.Node {
 			}
 			return nil
 		}),
+		get("page", func() (string, error) { return d.ofTerm(at+"page", win, d.page) }),
 		get("text", func() (string, error) { return d.ofTerm(at+"text", win, d.term.text) }),
 		get("cmd", func() (string, error) { return d.ofTerm(at+"cmd", win, d.term.command) }),
 		d.picture(at+"window.png", "png", win),

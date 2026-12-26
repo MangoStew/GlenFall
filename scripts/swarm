@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""swarm: many tasks at once, each agent with programs of its own.
+
+p9msg script swarm [-b] [-n AGENTS] [-m MODEL] [-t SECONDS] <<'EOF'
+PROGRAM, PROGRAM | TASK         one a line; a line that begins with a blank goes on with the task before
+~/some/folder | TASK            a folder is like a program: one agent for all that works in it
+- | TASK                        needs nothing that another could want (a terminal of its own)
+EOF
+p9msg script swarm wait [-t SECONDS]    goes on waiting, after "still at work"
+p9msg script swarm stop                 ends its agents
+p9msg script swarm plan <<'EOF'         only says who would do what
+
+Tasks that share a program go to one agent, which does them in their order; all browsers and web
+sites are one program. At most 4 agents (-n), so more groups share one. -b: in the background.
+Each agent is a claude -p that may do what the Claude that calls this may. Prints their answers.
+"""
+import json, os, re, signal, subprocess, sys, time
+
+base, here = "/tmp/look", os.path.dirname(os.path.abspath(__file__))
+state, doing = base + "/swarm.json", base + "/doing"
+WEB = r"(web|web ?sites?|internet|(the )?(web )?browser|(google[- ])?chrome|chromium|brave([- ].*)?|firefox|librewolf|zen|(microsoft[- ])?edge|vivaldi|helium|youtube|github|google|wikipedia|gmail)"
+
+
+def program(p):
+    """One name for what is one program; "" for what nobody shares."""
+    p = " ".join(p.lower().split()) if not re.match(r"\s*[~/]", p) else os.path.normpath(os.path.expanduser(p.strip()))
+    if p in ("", "-", "none", "terminal", "a terminal", "foot"):
+        return ""
+    if p[0] != "/" and (re.fullmatch(WEB, p) or re.match(r"https?://", p) or re.fullmatch(r"[\w-]+(\.[\w-]+)*\.(com|org|net|io|dev|br|tv|gov|edu|ai|app)(/\S*)?", p)):
+        return "browser"
+    m = re.fullmatch(r"(?:flatpak run )?[a-z]+(?:\.[\w-]+)*\.([\w-]+)", p)  # com.valvesoftware.Steam
+    return m[1] if m else p
+
+
+def same(a, b):
+    return a == b or a[0] == b[0] == "/" and (a + "/").startswith(b.rstrip("/") + "/") or a[0] == b[0] == "/" and (b + "/").startswith(a.rstrip("/") + "/")
+
+
+def groups(text, most):
+    """[(programs, [(number, task)])]: no program is in two of them."""
+    tasks = []
+    for l in text.splitlines():
+        if l[:1] in (" ", "\t") and tasks:
+            tasks[-1][1] += "\n" + l.strip()
+        elif l.strip():
+            who, bar, what = l.partition("|")
+            if not bar or not what.strip():
+                sys.exit(f'swarm: "{l}": PROGRAMS | TASK (- | TASK, if it needs none). Nothing was started')
+            tasks.append([[p for p in map(program, who.split(",")) if p], what.strip()])
+    if not tasks:
+        sys.exit(__doc__)
+    g = []
+    for n, (who, what) in enumerate(tasks, 1):
+        mine, rest = [(who, [(n, what)])], []
+        for x in g:
+            (mine if any(same(a, b) for a in x[0] for b in who) else rest).append(x)
+        g = rest + [(sorted({p for x in mine for p in x[0]}), sorted(t for x in mine for t in x[1]))]
+    g.sort(key=lambda x: x[1])
+    while len(g) > most:  # the two with the least to do are one
+        g.sort(key=lambda x: (len(x[1]), x[1]))
+        a, b = g.pop(0), g.pop(0)
+        g.append((sorted(set(a[0] + b[0])), sorted(a[1] + b[1])))
+    return sorted(g, key=lambda x: x[1])
+
+
+def label(who):
+    return ", ".join(os.path.basename(p) if p[0] == "/" else p for p in who) or "terminal"
+
+
+def parent():
+    """The arguments of the Claude that runs this, which its agents get too: no more rights than it has."""
+    pid, a = os.getppid(), []
+    while pid > 1:
+        s = open(f"/proc/{pid}/stat").read()
+        if s[s.index("(") + 1:s.rindex(")")] == "claude":
+            a = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace").split("\0")
+            break
+        pid = int(s[s.rindex(")") + 2:].split()[1])
+    got, i = {}, 0
+    while i < len(a):
+        k, eq, v = a[i].partition("=")
+        if k in ("--settings", "--model", "--permission-mode", "--append-system-prompt", "--allowedTools", "--allowed-tools"):
+            if not eq:
+                i += 1
+                v = a[i] if i < len(a) else ""
+            got[k] = v
+        elif k == "--dangerously-skip-permissions":
+            got[k] = None
+        i += 1
+    conf = (os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) + "/wmfs/claude.json"
+    if os.path.realpath(os.getcwd()) == os.path.realpath(os.path.expanduser("~/.cache/glenfall")) and os.path.exists(conf):
+        got.setdefault("--settings", conf)  # voice's Claude, which Claude Code may have started anew without its arguments
+        got.setdefault("--model", "haiku")
+    return got
+
+
+def prompt(i, g, back):
+    who, tasks = g[i]
+    others = "; ".join(f"agent {k + 1}: {label(x[0])}" for k, x in enumerate(g) if k != i)
+    return "\n".join([
+        f"/wmfs You are agent {i + 1} of {len(g)} that work at the same time on one desktop. Do " + ("this:" if len(tasks) == 1 else "these, one after the other, all of them even if one fails:"),
+        *(f"{n}. {t}" for n, t in tasks), "",
+        f"Yours: {label(who)}, and terminals that you open." + (f" The others have theirs ({others}): don't use those programs, nor touch windows that you didn't open, except of your own programs." if others else ""),
+        *(["All of it in the background: every batch begins with the line background."] if back else []),
+        "p9msg is there and works; run nothing else beside it, and begin with the batch at once if there is nothing to look up.",
+        "Don't switch workspaces, arrange other windows, send notifications, or start other agents. Nobody can answer a question: do what is sensible, or say what is missing.",
+        "End with one short line for each task, with its number: what came of it, or FAILED and why."])
+
+
+def alive(pid, began):
+    try:
+        s = open(f"/proc/{pid}/stat").read()
+        f = s[s.rindex(")") + 2:].split()
+        return f[0] != "Z" and f[19] == began
+    except OSError:
+        return False
+
+
+def result(a):
+    """What it said at its end, once it is there."""
+    try:
+        for l in reversed(open(a["dir"] + "/out", errors="replace").read().splitlines()):
+            if '"type":"result"' in l.replace(" ", "")[:400] or '"result"' in l:
+                d = json.loads(l)
+                if d.get("type") == "result":
+                    return d
+    except (OSError, ValueError):
+        pass
+
+
+def stop(run):
+    for a in run["agents"]:
+        if alive(a["pid"], a["began"]):
+            try:
+                os.killpg(a["pid"], signal.SIGTERM)
+            except OSError:
+                pass
+
+
+def wait(run, secs):
+    end, told = time.time() + secs, set(run.get("told", []))
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):  # the user stopped it
+        signal.signal(s, lambda *_: (stop(run), sys.exit(130)))
+    bad = 0
+    while True:
+        for i, a in enumerate(run["agents"]):
+            if i in told:
+                continue
+            live, r = alive(a["pid"], a["began"]), result(a)
+            if live and not r:
+                continue
+            told.add(i)
+            if r:
+                no = sorted({str((d.get("tool_input") or {}).get("command") or d.get("tool_name"))[:80] for d in r.get("permission_denials") or []})
+                bad += bool(r.get("is_error"))
+                print(f"== agent {i + 1} ({a['label']}), {r.get('duration_ms', 0) / 1000:.0f} s{', it FAILED' if r.get('is_error') else ''}:\n{str(r.get('result') or r.get('subtype')).strip()}")
+                if no:
+                    print("   it wasn't allowed: " + "; ".join(no))
+            else:
+                bad += 1
+                print(f"== agent {i + 1} ({a['label']}) ENDED without an answer: {open(a['dir'] + '/err', errors='replace').read().strip()[-300:] or 'it said nothing'}")
+            sys.stdout.flush()
+            run["told"] = sorted(told)
+            with open(state, "w") as f:
+                json.dump(run, f)
+        left = [a["label"] for i, a in enumerate(run["agents"]) if i not in told]
+        with open(doing, "w") as f:
+            f.write(f"swarm {len(run['agents'])} agents at work, {len(told)} done")
+        if not left or time.time() > end:
+            break
+        time.sleep(0.3)
+    try:
+        os.unlink(doing)
+    except OSError:
+        pass
+    if left:
+        print(f"still at work: {'; '.join(left)}. Go on: p9msg script swarm wait")
+        return 3
+    print("swarm: all have ended" + (f", {bad} FAILED" if bad else ""))
+    return 1 if bad else 0
+
+
+def main():
+    a, o = sys.argv[1:], {"-n": 4, "-t": 540, "-m": None}
+    back = verb = None
+    while a:
+        x = a.pop(0)
+        if x == "-b":
+            back = True
+        elif x in o and a:
+            o[x] = a.pop(0) if x == "-m" else int(a.pop(0)) if a[0].isdigit() and int(a[0]) else sys.exit(f"swarm: {x} takes a number")
+        elif x in ("wait", "stop", "plan"):
+            verb = x
+        else:
+            sys.exit(__doc__)
+    if os.environ.get("WMFS_LOOK"):
+        sys.exit("swarm: you are an agent of a swarm: do your tasks yourself")
+    os.makedirs(base, exist_ok=True)
+    if verb in ("wait", "stop"):
+        try:
+            run = json.load(open(state))
+        except (OSError, ValueError):
+            sys.exit("swarm: there is none")
+        return stop(run) if verb == "stop" else wait(run, o["-t"])
+    if sys.stdin.isatty():
+        sys.exit(__doc__)
+    g = groups(sys.stdin.read(), o["-n"])
+    for i, (who, tasks) in enumerate(g):
+        print(f"agent {i + 1} ({label(who)}): task" + ("s " if len(tasks) > 1 else " ") + ", ".join(str(n) for n, _ in tasks))
+    sys.stdout.flush()
+    if verb == "plan":
+        return 0
+    try:
+        if any(alive(x["pid"], x["began"]) for x in json.load(open(state))["agents"]):
+            sys.exit("swarm: one is still at work: p9msg script swarm wait, or stop")
+    except (OSError, ValueError):
+        pass
+    args = parent()
+    if o["-m"]:
+        args["--model"] = o["-m"]
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}
+    run = {"agents": []}
+    for i, (who, tasks) in enumerate(g):
+        d = f"{base}/swarm-{i + 1}"
+        os.makedirs(d, exist_ok=True)
+        for f in ("names", "tabs", "used"):  # of another swarm's
+            if os.path.exists(f"{d}/{f}"):
+                os.unlink(f"{d}/{f}")
+        with open(d + "/out", "w") as out, open(d + "/err", "w") as err:
+            try:
+                p = subprocess.Popen(["claude", "-p", "--output-format", "stream-json", "--verbose", *(x for k, v in args.items() for x in ([k] if v is None else [k, v]))],
+                                     stdin=subprocess.PIPE, stdout=out, stderr=err, start_new_session=True, env={**env, "WMFS_LOOK": d})
+            except OSError as e:
+                stop(run)
+                sys.exit(f"swarm: claude doesn't start: {e}")
+        p.stdin.write(prompt(i, g, back).encode())
+        p.stdin.close()
+        s = open(f"/proc/{p.pid}/stat").read()
+        run["agents"].append({"pid": p.pid, "began": s[s.rindex(")") + 2:].split()[19], "label": label(who), "dir": d})
+    with open(state, "w") as f:
+        json.dump(run, f)
+    return wait(run, o["-t"])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

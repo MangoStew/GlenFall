@@ -13,8 +13,8 @@ while [ $# -gt 0 ]; do case $1 in
 esac; done
 export P9BACKGROUND=1 # the command's terminal is unseen, and closed again
 t=$(mktemp -d) || exit 1; trap 'rm -rf "$t"' EXIT
-pics=/tmp/look; mkdir -p $pics; rc=0
-p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do read -r c <"/proc/$p/comm" && [ "$c" != claude ] || { echo "$p" >/tmp/look/claude; break; }; p=$(sed 's/.*) . \([0-9]*\) .*/\1/' "/proc/$p/stat"); done 2>/dev/null # for voice: which Claude
+pics=${WMFS_LOOK:-/tmp/look}; mkdir -p $pics; rc=0
+p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do read -r c <"/proc/$p/comm" && [ "$c" != claude ] || { echo "$p" >"$pics/claude"; break; }; p=$(sed 's/.*) . \([0-9]*\) .*/\1/' "/proc/$p/stat"); done 2>/dev/null # for voice: which Claude
 rd() { p9msg -r "$1" >"$2" 2>"$2.e"; } # FILE TO
 rd windows "$t/w" || { echo "look: can't read the windows: $(cat "$t/w.e")" >&2; exit 1; }
 # by workspace

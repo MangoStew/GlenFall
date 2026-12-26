@@ -265,3 +265,22 @@ as GGUF from the same makers (voxtype doesn't fetch it by itself: by curl, with 
 - voxtype 1.3.2 with v2 on another machine, 18 recordings: no letter that isn't English. Kennedy's sentence whole. espeak's American and Russian voices: 12 sentences, 8 as said, "GlenFall" wrong in both.
   Its Portuguese voice, which reads English by the rules of Portuguese: 5 sentences, none right, one empty. No person has spoken to it yet, and v3 wasn't run on the same recordings.
 - 0.9 to 1.2 s for a sentence there (Ryzen AI 5 340, on the CPU), the start of the program included.
+
+* A swarm, and pages read without selecting them (2026-12-26)
+
+=swarm=: several tasks, an agent for each group that shares no program. Is it faster? Haiku 5.5, headless, the same request with "use a swarm" and "do it all yourself",
+in turns, 3 each; all 12 with every answer right (checked by a script). Seconds from the request to the answer; $ with the helpers':
+
+| | swarm | alone | $ swarm | $ alone |
+|---+---+---+---+---|
+| small: two pages to read, a file, the memory | 21, 20, 20 | 29, 27, 26 | 0.019 | 0.006 |
+| bigger: follow 4 links, compare 6 logs, mend a program | 38, 46, 47 | 53, 44, 42 | 0.030 | 0.013 |
+
+- *A quarter faster for the small ones; for the bigger ones no difference that three runs can show.* 2 to 3 times the cost. The longest task and the first agent's own time (15 to 20 s) are what is left.
+  Not tried: tasks of many minutes, where it should gain most; the real web; a person's desktop.
+- The first version lost to one agent, 75 s to 66 (one run each): the first agent looked into all tasks itself before it gave one away. The skill now wants =swarm= as the first command.
+- In the test the agents could run little beside =p9msg=, and lost some seconds with commands that were refused, in both columns.
+
+"The agent sometimes highlights the text in the browser" (the user): =page= pressed ctrl-a and ctrl-c. Now =win/N/page= has the text from the accessibility tree. Closing a tab presses its own button instead of ctrl-w.
+=open-test.sh=: 28 of 28; the focus looked at every 20 ms while a page was opened, read twice and closed: it never moved, nothing was selected, the clipboard stayed. Still by selecting: a browser that doesn't tell its
+pages, and =fill= and =find= where there is no field of that name.

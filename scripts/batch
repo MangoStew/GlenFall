@@ -63,7 +63,8 @@ U
 here=$(cd "$(dirname "$0")" && pwd)
 bg= # the first line is: background
 export P9BACKGROUND=1 # terminals that are only for an answer (sh, clipsh) are unseen always
-t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; rm -rf "$t" /tmp/look/doing' EXIT
+D=${WMFS_LOOK:-/tmp/look} # an agent of a swarm has its own
+t=$(mktemp -d) || exit 1; trap 'giveback 2>/dev/null; rm -rf "$t" "$D/doing"' EXIT
 declare -a L=() touched=(); declare -A name=() cell=() ws=() gone=()
 nl=$'\n'
 here_=
@@ -85,8 +86,8 @@ ids() { windows | sed -n 's/^id=\([0-9]*\) .*/\1/p'; }
 line() { windows | grep "^id=$1 "; }
 get() { [[ $1 =~ (^|\ )$2=(\"(([^\"\\]|\\.)*)\"|[^ ]*) ]]; v=${BASH_REMATCH[2]:-}; v=${v#\"}; v=${v%\"}; v=${v//\\\"/\"}; }
 # NAMEs stay for the next batch: a line "NAME ID PID" each, the last one counts. The pid, as ids begin anew with the desktop.
-names=/tmp/look/names; mkdir -p "${names%/*}"
-p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do read -r c <"/proc/$p/comm" && [ "$c" != claude ] || { echo "$p" >/tmp/look/claude; break; }; p=$(sed 's/.*) . \([0-9]*\) .*/\1/' "/proc/$p/stat"); done 2>/dev/null # for voice: which Claude
+names=$D/names; mkdir -p "${names%/*}"
+p=$$; while [ "$p" -gt 1 ] 2>/dev/null; do read -r c <"/proc/$p/comm" && [ "$c" != claude ] || { echo "$p" >"$D/claude"; break; }; p=$(sed 's/.*) . \([0-9]*\) .*/\1/' "/proc/$p/stat"); done 2>/dev/null # for voice: which Claude
 keep() { local p; p=$(line "$2" | sed 's/.* pid=//'); [ -z "$p" ] || echo "$1 $2 $p" >>"$names"; }
 find_() { # WIN -> id; a NAME that is opened later in the list is -
 	id=
@@ -167,10 +168,14 @@ heir() { # ID, which is gone: the window that came after it -> id, with its NAME
 	[ -z "${cell[$was]:-}" ] || { n=${cell[$was]}; unset "cell[$was]"; place $id "${ws[$was]}" "$n"; }; :
 }
 borrowed=
+alone() { # the focus is for one agent at a time, till its batch ends
+	[ -z "${lock:-}" ] && command -v flock >/dev/null || return 0
+	exec 8>/tmp/look/focus && flock -w 90 8 || { why="another agent has had the focus for 90 s"; return 1; }; lock=1
+}
 giveback() { [ -z "$borrowed" ] || { p9msg -w win/$borrowed/ctl return 2>/dev/null; borrowed=; }; } # focus, workspace and pointer, to where the user was
 focus() { # ID, and what it looks like before; given back at the end
 	[ -z "$bg" ] || { why="that needs the focus, which stays with the user in the background: use elements, press, follow, fill, page, text, keys (of the page, not the browser), go"; return 1; }
-	get "$(line $1)" focused; [ "$v" = yes ] || { W win/$1/ctl borrow && borrowed=$1 && until_ 2 focused $1 || { why="window $1 doesn't take the focus. $why"; return 1; }; sleep 0.1; }
+	get "$(line $1)" focused; alone || return 1; get "$(line $1)" focused; [ "$v" = yes ] || { W win/$1/ctl borrow && borrowed=$1 && until_ 2 focused $1 || { why="window $1 doesn't take the focus. $why"; return 1; }; sleep 0.1; }
 	[ -n "${seen[$1]:-}" ] || { title $1; ttl[$1]=$v; pic $1; seen[$1]=$p; }
 }
 unfocused() { [ -n "${seen[$1]:-}" ] || { title $1; ttl[$1]=$v; pic $1; seen[$1]=$p; }; } # what it looks like before
@@ -203,11 +208,12 @@ follow() { # TEXT: Return on each place where it is, till one is a link or butto
 	done; why="\"$1\" is in the page, but Return on it does nothing: it is no link or button; look at the picture and click"; return 1
 }
 page() { # [REGEXP]: the page's text
-	local x; K ctrl-a; copied; x=$c
+	local x k; if [ -n "${told:-}" ]; then x=$(cat "$t/told"); else
+	K ctrl-a; copied; x=$c
 	# in a field it is only that: out of it, by a search
 	[[ $x == *$nl* ]] && [ -n "$x" ] || { for k in e a; do K ctrl-f; sleep 0.1; W win/$id/type $k; K return; sleep 0.25; K escape; sleep 0.05; done; K ctrl-a; copied && x=$c || x=; }
 	[ -n "$x" ] || { why="no text to be had from window $id: Read its picture"; return 1; }
-	c=$(grep -m1 -oE '[[:alnum:]]{2,}' <<<"$x" | head -1); K ctrl-f; sleep 0.1; W win/$id/type "${c:-e}"; sleep 0.15; K escape # else all stays selected
+	c=$(grep -m1 -oE '[[:alnum:]]{2,}' <<<"$x" | head -1); K ctrl-f; sleep 0.1; W win/$id/type "${c:-e}"; sleep 0.15; K escape; fi # else all stays selected
 	printf '%s\n' "$x" | tr -d '\r' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep . | cut -c1-200 >"$t/pg"
 	title $id; echo "-- text of window $id, \"$v\"${1:+, lines like $1}:"
 	if [ -n "$1" ]; then grep -iP -C1 -- "$1" "$t/pg" >"$t/pg2" || { why="no line like it in the page's $(grep -c '' "$t/pg") lines: page $id shows all"; return 1; }; mv "$t/pg2" "$t/pg"; fi
@@ -232,10 +238,10 @@ fi
 X
 }
 start() { # NAME WS CELL COMMAND: a program with a window of its own
-	local n=$1 w=$2 c=$3 b; b=$(findit "$4" | base64 -w0); old=$(ids)
-	W $([ -n "$bg" ] && echo ctl || echo new) "${bg:+background }sh -c 'cd; eval \"\$(echo $b | base64 -d)\" >/tmp/start.log 2>&1 || echo \"ended with status \$?\" >>/tmp/start.log'" || return 1
+	local n=$1 w=$2 c=$3 b sl=; [ -z "${WMFS_LOOK:-}" ] || sl=${WMFS_LOOK##*/}; [ -n "$bg" ] || alone || return 1; b=$(findit "$4" | base64 -w0); old=$(ids)
+	W $([ -n "$bg" ] && echo ctl || echo new) "${bg:+background }sh -c 'cd; eval \"\$(echo $b | base64 -d)\" >/tmp/start$sl.log 2>&1 || echo \"ended with status \$?\" >>/tmp/start$sl.log'" || return 1
 	until_ 3 newids 1 || for k in 17 0; do # what does it say?
-		plain 'tail -n 5 /tmp/start.log'; b=$(p9msg run "$p" 2>"$t/e"); a=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e"); [ -z "$a" ] || { W win/$a/ctl close; until_ 5 isgone $a; }
+		plain "tail -n 5 /tmp/start$sl.log"; b=$(p9msg run "$p" 2>"$t/e"); a=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e"); [ -z "$a" ] || { W win/$a/ctl close; until_ 5 isgone $a; }
 		[ $k != 0 ] && [[ $b != *"ended with status"* ]] && until_ $k newids 1 && break
 		[[ $k != 0 && $b != *"ended with status"* ]] || { why="no window came$([[ $b == *"ended with status"* ]] || echo " in 20 s, but it runs: it may take longer (look, then)"). It said: ${b:-nothing}"; return 1; }; done
 	id=${new%%$nl*}; name[$n]=$id; keep "$n" $id; touch_ $id; echo "opened $n: window $id"
@@ -243,7 +249,7 @@ start() { # NAME WS CELL COMMAND: a program with a window of its own
 	pend[$id]="800 start"
 }
 isbrowser='^(brave-(browser|origin)[a-z-]*|google-chrome[a-z-]*|chromium(-browser)?|firefox[a-z-]*|librewolf|zen(-browser|-bin)?|microsoft-edge[a-z-]*|vivaldi[a-z-]*|ladybird|helium)$'
-tabs=/tmp/look/tabs # "ID PID TITLE": our tab in a window that isn't ours, by its last title
+tabs=$D/tabs # "ID PID TITLE": our tab in a window that isn't ours, by its last title
 browser() { # [LIKE] -> id of the browser window to use: in focus, else in view, else the newest; no private one
 	local l o best= a; id=; o=$(windows) || return 1
 	while IFS= read -r l; do
@@ -255,7 +261,7 @@ browser() { # [LIKE] -> id of the browser window to use: in focus, else in view,
 		get "$l" id; id=$v best=$a; done <<<"$o"
 	[ -n "$id" ]
 }
-used=/tmp/look/used # "ID PID": windows that were open before we used them
+used=$D/used # "ID PID": windows that were open before we used them
 bring() { # ID: to the workspace that the user looks at
 	local l a; [ -z "$bg" ] || return 0; l=$(line $1); get "$l" hidden; [ "$v" != yes ] || W win/$1/ctl show || return 1
 	get "$(line $1)" workspace; a=$v; local w=.; here_; v=$w; [ "$a" != "$v" ] || return 0
@@ -303,10 +309,11 @@ retitled() { title $id; [ "$v" != "$1" ]; }
 newtab() { title $id; [ "$v" != "$1" ] || { strip $id; [ -n "$p" ] && [ "$p" != "$2" ]; }; }
 ourtab() { get "$(line $1)" pid; [ -s "$tabs" ] && b=$(grep "^$1 $v " "$tabs" | tail -1) && [ -n "$b" ]; } # -> b
 closetab() { # ID: 0 closed our tab, 1 it failed
-	local a; focus $1 || return 1; title $1; a=$v; b=${b#* }; b=${b#* }
+	local a k; title $1; a=$v; b=${b#* }; b=${b#* }
 	[[ " ${touched[*]-} " != *" $1 "* && -n $b ]] || b=${ttl[$1]:-$b}	# in this batch it was seen last
 	[ "$(bare "$a")" = "$(bare "$b")" ] || { why="the tab in front of window $1 is \"$a\", not ours (\"$b\"): it may be the user's, nothing was closed"; return 1; }
-	id=$1; K ctrl-w; until_ 4 closedtab $1 "$a" || { why="the tab \"$a\" is still there; the page may ask something"; return 1; }
+	id=$1; k=$(p9msg -r win/$1/elements 2>/dev/null | grep -A1 ' page-tab .* selected' | sed -n '2s/^\([0-9]*\) button "Close.*how=press.*/\1/p') # its own button: no focus
+	[ -n "$k" ] && W win/$1/elements "press $k" || { focus $1 && K ctrl-w; } || return 1; until_ 4 closedtab $1 "$a" || { why="the tab \"$a\" is still there; the page may ask something"; return 1; }
 	awk -v i=$1 '{ l[NR]=$0; if ($1==i) k=NR } END { for (n=1;n<=NR;n++) if (n!=k) print l[n] }' "$tabs" >"$t/tabs" && cat "$t/tabs" >"$tabs"
 	unset "pend[$1]"; echo "closed our tab in window $1; the window stays"
 }
@@ -387,7 +394,9 @@ webact() { # what the line $l says, for the verbs of windows that aren't termina
 	follow) unfocused $id; why=; until_ 5 pressed "$rest" && [ -z "$why" ] && { pend[$id]="800 $v1 $c1"; return 0; }; why=;;
 	page) [ -n "$rest" ] && p9msg -r win/$id/elements >"$t/el" 2>/dev/null && until_ 3 has_ "$rest" && {
 		title $id; echo "-- of window $id, \"$v\", its links, headings and buttons like $rest (follow takes the names):"
-		grep -iP -- "$rest" "$t/el" | sed 's/ x=[-0-9]* y=[-0-9]* w=[0-9]* h=[0-9]*//' | head -n 40; return 0; };;
+		grep -iP -- "$rest" "$t/el" | sed 's/ x=[-0-9]* y=[-0-9]* w=[0-9]* h=[0-9]*//' | head -n 40; return 0; }
+		# as the browser tells it: nothing is selected, the focus stays
+		told=; p9msg -r win/$id/page >"$t/told" 2>/dev/null && [ -s "$t/told" ] && { told=1; page "$rest"; k=$?; told=; return $k; };;
 	esac
 	focus $id || return 1; pend[$id]="800 $v1 $c1"
 	case $v1 in
@@ -587,6 +596,7 @@ shells() {
 	return $rc
 }
 one() { # the line $l
+	[[ -z ${WMFS_LOOK:-} || $l != wait\ * || -z ${lock:-} ]] || { giveback; exec 8>&-; lock=; } # others may need the focus meanwhile
 	local n c f lim=
 	rest=$l; word
 	[[ -z $bg || ! $w =~ ^(show|columns)$ ]] || { why="$w changes what the user sees: not in the background"; return 1; }
@@ -650,7 +660,7 @@ one() { # the line $l
 		[ -n "$c" ] || return 0
 		for id in $c; do until_ 5 isgone $id || { why="window $id is still there; it may ask something"; return 1; }; gone[$id]=1; done
 		echo "closed$c";;
-	notify) : >/tmp/look/notified; word; if [ "$w" = - ]; then W notify "$rest"; else find_ "$w" && W win/$id/ctl "notify ${rest//$nl/ }"; fi || return 1; echo "the user was notified: ${rest%%$nl*}";;
+	notify) : >"$D/notified"; word; if [ "$w" = - ]; then W notify "$rest"; else find_ "$w" && W win/$id/ctl "notify ${rest//$nl/ }"; fi || return 1; echo "the user was notified: ${rest%%$nl*}";;
 	media) [ -z "$rest" ] || { W media "$rest" && sleep 0.3; } || return 1; c=$(p9msg -r media); echo "players: ${c:-none}";;
 	clip) clip_ "$rest";;
 	clipsh) plain "$rest"; p9msg run -t 60 "$p" >"$t/o" 2>"$t/e"; c=$?; n=$(sed -n 's|^\[window \([0-9]*\)\]$|\1|p' "$t/e" | head -1)
@@ -777,7 +787,7 @@ clip_() {
 }
 first=$(ids); i=0 gi=0 failed= warn= typed= shown= skipped= same= sameti= a_=; declare -a todo=(); declare -A typedin=() waited=()
 while [ $i -lt ${#L[@]} ]; do
-	l=${L[i]}; verb=${l%% *} why=; printf %s "${l%%$nl*}" >/tmp/look/doing # for the overlay
+	l=${L[i]}; verb=${l%% *} why=; printf %s "${l%%$nl*}" >"$D/doing" # for the overlay
 	if [ -n "$failed" ]; then # after a wait that failed: only what can't depend on it
 		case $verb in put|tile|columns|show) ;; wait|shot) [ -z "$skipped" ] || { todo+=("$l"); i=$((i+1)); continue; };;
 		*) skipped=1; todo+=("$l"); i=$((i+1)); continue;; esac
