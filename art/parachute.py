@@ -21,9 +21,9 @@ mask = mask.filter(ImageFilter.MinFilter(41)).filter(ImageFilter.MaxFilter(41)) 
 mask = mask.filter(ImageFilter.MinFilter(9))
 src = src.point(lambda v: 255 if v > 235 else v)
 
-# the pack on the back of her helmet, and its strap; in the places of the drawing
+# the pack on the back of her helmet, held by its collar; in the places of the drawing
 Z = 1910 / 1792
-UP = np.array((-75, -590))
+UP = np.array((-12, -285))
 pack, pmask = Image.new("L", src.size, 255), Image.new("L", src.size, 0)
 
 
@@ -66,39 +66,14 @@ ticks(pack, flap, (-.03, 1), 10, 40)
 for l in (top, left, bottom):
     pen(pack, l, 9)
 pen(pack, flap, 7)
-pin = (np.array((385, 1542)) + UP) * Z  # the flap's button
+pin = (np.array((400, 1545)) + UP) * Z  # the flap's button
 ImageDraw.Draw(pack).ellipse((*(pin - 17), *(pin + 17)), fill=255, outline=14, width=6)
 src = Image.composite(src, pack, mask)
 mask = ImageChops.lighter(mask, pmask)
 
 
-def strap(upper, lower, seam):
-    d = ImageDraw.Draw(src)
-    d.polygon([tuple(a) for a in np.concatenate([upper, lower[::-1]])], fill=255)
-    for k in range(3, len(upper) - 3):  # woven: a stroke across, broken in the middle
-        a, b = upper[k], lower[k]
-        x_ = rng.uniform(.2, .36)
-        pen(src, np.linspace(a, a + (b - a) * x_, 4), np.full(4, 2.8))
-        if k % 2:
-            pen(src, np.linspace(b, b + (a - b) * rng.uniform(.12, .3), 4), np.full(4, 2.8))
-    pen(src, upper, 7)
-    pen(src, lower, 7)
-
-
-# round the helmet to the rim of its window, with a buckle
-strap(curve((426, 815), (540, 862), (670, 878), (797, 872)), curve((428, 882), (540, 930), (650, 946), (764, 940)), 0)
-q = [np.array(a) * Z for a in ((552, 838), (660, 854), (652, 954), (544, 936))]
-d = ImageDraw.Draw(src)
-d.polygon([tuple(a) for a in q], fill=255)
-for a, b in zip(q, q[1:] + q[:1]):
-    pen(src, np.linspace(a, b, 30), 9)
-m = sum(q) / 4
-inner = [m + (a - m) * .56 for a in q]
-for a, b in zip(inner, inner[1:] + inner[:1]):
-    pen(src, np.linspace(a, b, 30), 5)
-ticks(src, np.linspace(q[1], q[2], 26), (-1, 0), 8, 20)
 # where the lines are tied on
-tied = [np.array((292, 798)) * Z, np.array((392, 775)) * Z]
+tied = [np.array((325, 1100)) * Z, np.array((372, 1086)) * Z]
 
 box = mask.getbbox()
 k = 1180 * S / (box[3] - box[1])
