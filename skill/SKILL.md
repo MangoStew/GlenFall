@@ -31,8 +31,12 @@ speak they see it on the screen while you work.
 **Do everything in windows that the user can look at, but don't take them there.** They go on working meanwhile:
 
 - **Never switch their workspace or focus** to do something: no `show`, no `ctl focus`, no moving of windows, unless they
-  ask to see it. `tab`, `follow`, `press`, `elements`, `media`, `type` into a terminal all work in a window on another
+  ask to see it (but what they ask you to open comes to them: see the next). `tab`, `follow`, `press`, `elements`, `media`, `type` into a terminal all work in a window on another
   workspace or behind others. New windows go to the workspace that shows (WS `.`). Hide or cover nothing of theirs.
+- **Is it open already? Use that one, and bring it to them.** A browser, Steam, a file manager, any program they ask for: never a
+  second one beside it. `browse` and `start` with WS `.` do both by themselves: they take the window that is open and move it to
+  the workspace the user looks at. Another window: `put WIN WORKSPACE -`. A second one only if they say so ("another", "a new
+  window"): `window`, or `start NAME WS CELL new COMMAND`. In the background nothing of theirs is taken or moved.
 - **Music and videos: `media pause`**, `play`, `next`, whatever window they play in; `media` alone says what plays. No clicks,
   no closing of tabs. To put on another: `media pause` first, then `tab` with a search, `follow` its title, `media`.
 - **"In the background"**, said anywhere in what they ask: nothing that they have open may change, no window, tab, focus or
@@ -145,7 +149,7 @@ a Flatpak are in `~/.var/app/ID/`. To install what the system's packages don't h
     page web
     EOF
 
-**Use the browser that is open.** `browse` opens a new tab in it (`. -` leaves it where it is, in view), and starts one only if
+**Use the browser that is open.** `browse` opens a new tab in it, brings it to the user's workspace (WS `.`), and starts one only if
 there is none; `tab WIN ADDRESS` in that window, where several are open or they named one. Don't `start` a browser that
 runs, and don't `go` in a tab that is theirs: that loses their page. `close web` closes only your tab. For two pages side
 by side: `window NAME WS CELL ADDRESS`. A browser they named that isn't open: `start web . - brave example.org`.

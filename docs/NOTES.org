@@ -225,3 +225,36 @@ haiku, asked to put on another song there: 2 commands, 18 s; focus moved only fo
 
 - =install.sh= in an empty home in Omarchy, without Go there: 19 s with its download; a second run changes nothing, =remove= puts the files back.
 - =voxtype setup model --set= can't change the engine, so =setup/voxtype.py= writes the three lines.
+
+* Used by voice in a fresh Omarchy (2026-12-26)
+
+The user installed it in a second VM and spoke to it (Haiku 5.5). What broke, and what is there now. "Screen" is that VM's own; the requests in our own tries were
+handed to =voice said= as text, not spoken.
+
+- Right Alt did nothing: with =altwin:swap_alt_win= that key has another name. It is bound by its code.
+- The model got lost in a browser that tells nothing of its pages. All browsers now start with =--force-renderer-accessibility=, Flatpaks too; =reopen= restarts one that runs, after a yes.
+- Claude asked for permission each time in the home folder, whose trust is never remembered. =voice= starts it in =~/.cache/glenfall=, with its own rules. The one
+  question left, whether to trust that folder, begins at "No, exit": arrow down, then Enter. The overlay said "Thinking" over it; now it says what to press.
+- *The overlay stayed at "Working" though Claude had answered.* Claude Code had moved the session to its background agents, 25 s after it began, and a skill's hooks don't come along. =voice follow= reads the
+  session's log instead: each step, the answer, an error, an interruption, a window that is closed.
+- "Open Steam" failed: it was there as a Flatpak only. =start= finds those by their short names; the skill says to look there before calling something missing.
+- Steam's first window is only for the start, and the next takes its place: =batch= called that a failure. Now the next one takes over the NAME. On the screen, with the real Steam: 15.5 s from the words to the answer.
+- Asked again for Steam, which had been closed meanwhile, Claude said from memory that it was open. The skill: look, or do it again.
+- An update left the old overlay running. =install.sh= restarts it.
+
+The overlay (Quickshell 0.3.2, Qt 6.12): a function named =show= collides with =quickshell ipc='s own word, so ours is =say=; Qt's JavaScript has no =matchAll=. All twelve states looked at headless; at work, done and asking on the screen too.
+
+=speech=: voxtype sends what was said to an API of OpenAI's kind. Tried with a server of our own: a right key, a wrong one (nothing changes), and back.
+Whether Groq's or OpenAI's hears better than parakeet isn't measured: no key.
+
+"In the background, look up the capital of Australia on Wikipedia", on the screen: 14.6 s, 2 commands, workspace 9, its tab closed, one notification.
+
+What is open already is used, and comes to the user (asked for by them): =browse= and =start= with WS =.= take the open window and move it to the workspace that shows; =start ... new COMMAND= is a second one.
+
+- =start= with a file or other words after the program starts it as before: which window it would go to isn't known.
+- =close NAME= leaves a window that was open before; by its number it is closed.
+- A browser window of a job in the background is no longer taken for the user's.
+- =open-test.sh=, headless with Chromium: 20 of 20 in 20 s; a floating window keeps its size and place. background-test.sh 30 of 30, files-test.sh 80 of 80.
+- The test's own: its program lay in =/tmp=, which the desktop in the container doesn't see.
+- On the screen, by Haiku: "Open GitHub" went into the open Brave, 14.8 s, 1 command. It was on the shown workspace already: bringing one over is tried headless only.
+- That try ran while the user was recording their screen. Ask before trying things on a desktop in use.

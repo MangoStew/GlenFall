@@ -4,7 +4,7 @@
   =elements.go= buttons and fields by AT-SPI, =quiet.go= what needs no focus (addresses, =media=), the focus borrowed, =aside.go= which workspace is the background,
   =notify.go= notifications, =keys.go= and =wayland.go= a keyboard of our own, =terminal.go= foot's text.
 - =p9msg/=: the client. =internal/=: 9P, D-Bus. Only Go's standard library.
-- =scripts/=: =look=, =batch=, =form=, =voice=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
+- =scripts/=: =look=, =batch=, =form=, =voice=, =speech=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
 - =setup/=: what =install.sh= calls. =agent.sh ssh USER@HOST --= runs claude here with the desktop there.
 - =internal/= and =p9msg/= began as Plan9Linux's (its commit 11a54ff). A change to the protocol or to =p9msg= belongs in both.
 
@@ -25,6 +25,7 @@
   xdg-dbus-proxy, and both have one instance-id in =/proc/PID/root/.flatpak-info=. Its flags: =~/.var/app/APP/config/NAME-flags.conf=.
 - =voice= starts Claude in =~/.cache/glenfall= with =--settings ~/.config/wmfs/claude.json=: rules in a folder's own settings count only once it is trusted, and the home folder is never remembered as that.
 - =scripts/speech=: voxtype with an API of OpenAI's kind (=whisper.mode = remote=); the key is in =~/.config/wmfs/speech.env=, given to voxtype's service by a drop-in.
+- =browse= and =start= use what is open (=browser=, =opened= in =batch=) and =bring= it to the workspace that shows; such windows are in =/tmp/look/used=, and =close NAME= leaves them.
 - Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
   answer) and =voice answer= (shows it). But a session that Claude Code moves to its background agents loses a skill's hooks, so =voice follow= reads the session's log
   (=~/.claude/projects/*/*.jsonl=) for each step and the answer; what =batch= is at is in =/tmp/look/doing=. They show in =overlay/shell.qml=, by =quickshell ipc=, else by notify-send. Nothing is written to the user's Claude settings.
@@ -34,12 +35,13 @@
 #+begin_src sh
 go vet ./... && go test ./...
 test/files-test.sh		# all files, in a container without a display; Guix, or bwrap, labwc and xterm
-test/elements-test.sh		# pressing by name: GTK, Qt, Brave. This and the next two on a machine with Hyprland,
+test/elements-test.sh		# pressing by name: GTK, Qt, Brave. This and the next three on a machine with Hyprland,
 test/quiet-test.sh		# a browser on another workspace: does the focus ever move?
 test/background-test.sh		# "in the background": does anything of the user's ever change?
+test/open-test.sh		# is what is open already used, and brought along?
 #+end_src
 
-The last three take wmfs and p9msg from PATH, start a Hyprland without a screen (=headless.sh=), and don't touch yours. By ssh: in =systemd-run --user --wait --pipe=.
+The last four take wmfs and p9msg from PATH, start a Hyprland without a screen (=headless.sh=), and don't touch yours. By ssh: in =systemd-run --user --wait --pipe=.
 Don't run two of them that give windows the same NAME at once: =/tmp/look/names= is for all.
 =setup/try.sh=: a small Hyprland with it on a free tty, from Guix.
 

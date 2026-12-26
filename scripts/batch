@@ -27,11 +27,13 @@ clip TEXT                       the clipboard, exactly
 clipsh COMMAND                  the clipboard: what COMMAND puts out on the desktop's machine
 show WS                         the workspace on the screen; background: the one of what is done there
   windows that aren't terminals; before each next step it waits till the window rests:
-browse NAME WS CELL ADDRESS     a new tab in the browser that is open (the one in view first; . - leaves it where it
-                                is); only if there is none, a browser is started. NAME is its window
+browse NAME WS CELL ADDRESS     a new tab in the browser that is open (the one in view first), which with WS . is
+                                brought to the user's workspace; only if there is none, a browser is started. NAME is its window
 tab WIN ADDRESS                 a new tab in that browser window
 window NAME WS CELL ADDRESS     a second window of the browser that is open, for two pages side by side
-start NAME WS CELL COMMAND      any other program with a window of its own; also a Flatpak, by its short name (steam)
+start NAME WS CELL COMMAND      any other program with a window of its own; also a Flatpak, by its short name (steam).
+                                Is it open already, that window is used, and with WS . brought to the user's workspace;
+                                new COMMAND: another one all the same
 reopen WIN                      end that browser and start it again so that its pages can be read (pages=untold), with its
                                 tabs; ask the user first: what is typed in pages is lost
 go WIN ADDRESS                  in a browser window
@@ -246,11 +248,40 @@ browser() { # [LIKE] -> id of the browser window to use: in focus, else in view,
 	local l o best= a; id=; o=$(windows) || return 1
 	while IFS= read -r l; do
 		get "$l" app; [[ ${v,,} =~ $isbrowser ]] && [[ ${v,,} == *"${1:-}"* ]] || continue
+		[ -n "$bg" ] || { get "$l" background; [ "$v" != yes ] || continue; } # a job of the background keeps its own
 		get "$l" title; [[ $v =~ (Incognito|InPrivate|Private\ Browsing|Private\ Window|\(Private\)) ]] && continue
 		a=0; get "$l" visible; [ "$v" != yes ] || a=1; get "$l" focused; [ "$v" != yes ] || a=2
 		[ -z "$best" ] || [ $a -ge $best ] || continue
 		get "$l" id; id=$v best=$a; done <<<"$o"
 	[ -n "$id" ]
+}
+used=/tmp/look/used # "ID PID": windows that were open before we used them
+bring() { # ID: to the workspace that the user looks at
+	local l a; [ -z "$bg" ] || return 0; l=$(line $1); get "$l" hidden; [ "$v" != yes ] || W win/$1/ctl show || return 1
+	get "$(line $1)" workspace; a=$v; local w=.; here_; v=$w; [ "$a" != "$v" ] || return 0
+	W win/$1/ctl "workspace $v" && until_ 3 onws $1 "$v" || { why="window $1 didn't come to workspace $v. $why"; return 1; }
+	echo "window $1 was on workspace $a: brought to $v, where the user is"
+}
+onws() { get "$(line $1)" workspace; [ "$v" = "$2" ]; }
+opened() { # COMMAND, only a program without a file or the like -> id of its window, if it is open: in focus, else in view, else the newest
+	local c=$1 l o a best=; id=
+	[[ $c =~ ^([^[:space:]]*/)?flatpak[[:space:]]+run[[:space:]]+(-[^[:space:]]+[[:space:]]+)*([^[:space:]]+)$ ]] && c=${BASH_REMATCH[3]}
+	[[ $c != *[[:space:]]* ]] || return 1; c=${c##*/}; c=${c,,}; [[ ! $c =~ ^(foot|footclient|alacritty|kitty|ghostty|xterm|wezterm|konsole|xdg-terminal-exec)$ ]] || return 1
+	o=$(windows) || return 1
+	while IFS= read -r l; do
+		get "$l" app; v=${v,,}; [ -n "$v" ] && { [ "$v" = "$c" ] || [ "${v##*.}" = "$c" ] || [ "$v" = "${c##*.}" ] ; } || continue
+		get "$l" background; [ "${v:-no}" = "$([ -n "$bg" ] && echo yes || echo no)" ] || continue
+		a=0; get "$l" visible; [ "$v" != yes ] || a=1; get "$l" focused; [ "$v" != yes ] || a=2
+		[ -z "$best" ] || [ $a -ge $best ] || continue
+		get "$l" id; id=$v best=$a; done <<<"$o"
+	[ -n "$id" ]
+}
+reuse() { # NAME WS CELL, window $id: as if it had been started
+	local i=$id; name[$1]=$i; keep "$1" $i; touch_ $i; get "$(line $i)" pid; echo "$i $v" >>"$used"
+	echo "opened $1: window $i, which was open already (another one: start NAME WS CELL new COMMAND)"
+	[ "$2" != . ] || bring $i || return 1
+	[ "$2" = . ] && [ "$3" = - ] || [ -n "$bg" ] || place $i "$2" "$3" || return 1
+	[ -n "$bg" ] || { get "$(line $i)" workspace; ! showing "$v" || W win/$i/ctl focus; }
 }
 strip() { get "$(line $1)" w; p=$(p9msg shot -in $1 -r 0,0,$v,40 "$t/sp$1.png" >/dev/null 2>&1 && cksum <"$t/sp$1.png"); }
 bare() { local s=$1; [[ $s =~ ^\([0-9]+\)\ (.*) ]] && s=${BASH_REMATCH[1]}; printf %s "$s"; }
@@ -570,16 +601,25 @@ one() { # the line $l
 	go|tab|find|follow|fill|page|text|press|elements|tap|click|double|scroll) webact; c=$?; blind; return $c;;
 	start|browse|window) word; n=$w; word; k=$w; word; c=$rest
 		if [ -n "$bg" ] && [ $verb != start ]; then aside "$c" || return 1; name[$n]=$id; keep "$n" $id; get "$(line $id)" workspace; echo "opened $n: window $id of the browser, in the background: workspace $v"; return; fi
-		if [ $verb = start ]; then
-			[[ $c =~ ^(brave|google-chrome|chromium|firefox|zen|librewolf|microsoft-edge|vivaldi) ]] && browser "${BASH_REMATCH[1]}" && {
+		if [ $verb = start ] && [[ $c == new\ * ]]; then c=${c#new }
+		elif [ $verb = start ]; then
+			f=; [[ $c =~ ^(brave|google-chrome|chromium|firefox|zen|librewolf|microsoft-edge|vivaldi)[^[:space:]]*(.*)$ ]] && f=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]}
+			[[ $c =~ ^flatpak\ run\ [a-z]+\.[^.[:space:]]*\.?(brave|Chrome|Chromium|firefox|Edge|Vivaldi)[^[:space:]]*(.*)$ || $c =~ ^flatpak\ run\ com\.(brave)[^[:space:]]*(.*)$ ]] && f=${BASH_REMATCH[1],,} rest=${BASH_REMATCH[2]}
+			rest=${rest##+( )}
+			if [ -n "$f" ] && [ -z "$bg" ] && [[ $rest != *[[:space:]]* && $rest != -* ]] && browser "$f"; then
+				[ -n "$rest" ] || { reuse "$n" "$k" "$w" || return 1; blind; return 0; }
+				c=$rest; verb=browse
+			elif [ -z "$f" ] && opened "$c"; then reuse "$n" "$k" "$w"; return; fi
+			[ $verb = browse ] || [ -z "$f" ] || ! browser "$f" || {
 				why="that browser is open already, window $id: tab $id ADDRESS, or for two pages side by side: window NAME WS CELL ADDRESS"; return 1; }
-		elif browser; then
+		fi
+		if [ $verb != start ] && browser "${f:-}"; then
 			if [ $verb = window ]; then
 				focus $id || return 1; old=$(ids); K ctrl-n && until_ 6 newids 1 || { why="no new window came from window $id"; return 1; }
 				id=${new%%$nl*}; name[$n]=$id; keep "$n" $id; touch_ $id; echo "opened $n: window $id, of the browser that was open"; sleep 0.3
 				focus $id && goto_ "$c" || return 1; pend[$id]="800 go $c"
-			else touch_ $id; tab_ $id "$c" || return 1; name[$n]=$id; keep "$n" $id; echo "opened $n: a new tab in the browser that was open, window $id"; fi
-			blind; [ "$k" = . ] && [ "$w" = - ] || place $id "$k" "$w"; return
+			else touch_ $id; [ "$k" != . ] || bring $id || return 1; tab_ $id "$c" || return 1; name[$n]=$id; keep "$n" $id; echo "opened $n: a new tab in the browser that was open, window $id"; fi
+			blind; [ $verb != window ] || [ "$k" != . ] || bring $id || return 1; [ "$k" = . ] && [ "$w" = - ] || place $id "$k" "$w"; return
 		fi
 		[ $verb = start ] || { addr "$c"; [[ $u != '~'* ]] || u=file://\$HOME${u#?}; u=${u//\"/%22}; u=${u//\`/%60}; [[ $u == *'$HOME'* ]] || u=${u//\$/%24}; c="omarchy-launch-browser --new-window \"$u\""; }
 		start "$n" "$k" "$w" "$(tells "$c")";;
@@ -601,6 +641,8 @@ one() { # the line $l
 		echo "restarted in window $id, runs: $c";;
 
 	close) c=; while word; do find_ "$w" || return 1; ! theirs $id || return 1
+			# by our NAME only what we opened
+			if [ "$w" != $id ] && ! ourtab $id && { get "$(line $id)" pid; grep -qsx "$id $v" "$used"; }; then echo "window $id ($w) was open before: left open. If the user wants it closed: close $id"; continue; fi
 			# what failed there is still to be read
 			if [ -n "${waited[$id]:-}" ] && atprompt $id && [ "$status" != 0 ]; then warn+="window $id ended with exit status $status, so it was left open. "; continue; fi
 			if ourtab $id; then closetab $id || return 1; continue; fi
