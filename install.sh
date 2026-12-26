@@ -144,6 +144,7 @@ if [ -n "$voice" ]; then
 fi
 
 # --- now
+[ -z "$start" ] || hypr reload >/dev/null || :
 if [ -n "$start" ] && hypr version >/dev/null; then
 	if [ -n "$new" ] && pkill -u "$(id -u)" -x wmfs; then sleep 0.5; fi
 	pgrep -u "$(id -u)" -x wmfs >/dev/null || hypr dispatch "hl.dsp.exec_cmd(\"$bin/wmfs\")" >/dev/null

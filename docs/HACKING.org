@@ -17,6 +17,8 @@
 - =fit= fills a place with title bar and border too, =place= without them. Behind a locked screen what would go to the lock
   (focus, clicks, keys for no window) is refused; the rest works, so whoever has the files can still run commands.
 - Brave Origin reads =brave-origin-flags.conf=, Brave =brave-flags.conf=: each needs =--force-renderer-accessibility=, or it tells no names.
+- The voice key is bound as =code:108=, the right Alt key itself. As =Alt_R= it did nothing with =altwin:swap_alt_win= or a
+  Brazilian layout, where that key has another name.
 
 * Tests
 
