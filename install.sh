@@ -41,7 +41,8 @@ if [ -n "$remove" ]; then
 	for f in "$HOME"/.var/app/*/config/*-flags.conf; do [ ! -e "$f" ] || cut_ "$f" wmfs; done
 	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
-	for f in batch form look voice; do rm -f "$conf/p9wm/scripts/$f"; done
+	[ ! -e "$conf/wmfs/speech.before" ] || python3 "$conf/p9wm/scripts/speech" local || :
+	for f in batch form look voice speech; do rm -f "$conf/p9wm/scripts/$f"; done
 	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still"
 	c=${XDG_CACHE_HOME:-$HOME/.cache}/glenfall; rm -f "$c/.claude/settings.json"; rmdir "$c/.claude" "$c" 2>/dev/null || : # what Claude made there stays
 	! have quickshell || quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
@@ -163,6 +164,9 @@ if [ -n "$start" ] && hypr version >/dev/null; then
 	pgrep -u "$(id -u)" -x wmfs >/dev/null || hypr dispatch "hl.dsp.exec_cmd(\"$bin/wmfs\")" >/dev/null
 	i=0; until "$bin/p9msg" -r host >/dev/null 2>&1; do i=$((i+1)); [ $i -lt 50 ] || die "wmfs doesn't answer; run it in a terminal to see why: $bin/wmfs"; sleep 0.1; done
 	"$bin/p9msg" -r host
+	if [ -n "$voice" ] && have quickshell; then # one that runs may be older than its file
+		quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
+		hypr dispatch "hl.dsp.exec_cmd(\"env PATH=$bin:$PATH quickshell -n -p $conf/wmfs/overlay\")" >/dev/null; fi
 fi
 have claude || echo "Note: no claude here. Claude Code: https://claude.com/claude-code"
 say "Done."

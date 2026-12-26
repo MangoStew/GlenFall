@@ -63,6 +63,13 @@ def p9(*a):
     return r.stdout
 
 
+def windows():
+    try:
+        return p9("-r", "windows")
+    except OSError:
+        return ""
+
+
 def other():
     """The voice that listens already, or None."""
     try:
@@ -111,13 +118,19 @@ def louder(pcm):
     return pcm if by <= 1 else array.array("h", [max(-32768, min(32767, round(x * by))) for x in a]).tobytes()
 
 
+def key():
+    """The environment, with the key of a speech API if there is one: see speech."""
+    k, _, v = read(os.path.join(os.path.dirname(look), "speech.env")).strip().partition("=")
+    return {**os.environ, k: v} if v else None
+
+
 def words(pcm):
     with tempfile.NamedTemporaryFile(suffix=".wav", dir=run) as t:
         with wave.open(t, "wb") as w:
             w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
             w.writeframes(louder(pcm))
         t.flush()
-        r = subprocess.run(["voxtype", "-q", "transcribe", t.name], capture_output=True, text=True)
+        r = subprocess.run(["voxtype", "-q", "transcribe", t.name], capture_output=True, text=True, env=key())
     if r.returncode:
         tell("voxtype: " + r.stderr.strip()[-200:])
         return ""
@@ -300,8 +313,12 @@ def follow(told):
                 except OSError:
                     to = None
                 win = re.match(r"id=(\d+)", to[0])[1] if to else ""
+            if win and (w := windows()) and not re.search(rf"^id={win} ", w, re.M):  # closed: no answer comes
+                if done(mark):
+                    overlay("")
+                return
             needs = bool(win) and asking(win)
-        what = ("asks", "Claude waits for your answer: click here", "") if needs else ("doing", now, step())
+        what = ("asks", needs if isinstance(needs, str) else "Claude waits for your answer: click here", "") if needs else ("doing", now, step())
         if what != shown or time.time() - sent > 20:
             shown, sent = what, time.time()
             overlay(what[0], what[1], win, 45000, step=what[2], said=text)
@@ -405,6 +422,8 @@ def asking(win):
         last = [l for l in p9("-r", f"win/{win}/text").splitlines() if l.strip()][-20:]
     except OSError:
         return False
+    if any("Yes, I trust this folder" in l for l in last):
+        return "Trust Claude's own folder? In its window: arrow down to Yes, then Enter"
     return any(re.search(r"^\W*❯\s*1\.|\bpassw(or)?d\b.*:\s*$|\[[yY]/[nN]\]\s*$", l) for l in last)
 
 

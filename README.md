@@ -59,7 +59,14 @@ Say or write it anywhere in what you ask:
 
 If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
 
-What you say is transcribed on your machine.
+What you say is transcribed on your machine. **If it hears you badly**, an API hears better, above all names and accents:
+
+```sh
+p9msg script speech groq      # or openai, or the URL and model of any other of that kind
+p9msg script speech local     # back
+```
+
+It asks for your API key and tries it first. What you say goes to that company then.
 
 ## How it works
 

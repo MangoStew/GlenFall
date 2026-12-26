@@ -238,7 +238,7 @@ ShellRoot {
 						}
 					}
 					Row { // and what it is at, and for how long
-						visible: root.busy
+						visible: root.busy && (root.step !== "" || root.secs > 2)
 						spacing: 9
 						Arc { width: 14; height: 14; stroke: 2.2; color: root.tint; turns: 900; anchors.verticalCenter: parent.verticalCenter }
 						Line {

@@ -154,8 +154,15 @@ settle() { # ID QUIET MAX (ms): till for QUIET nothing new is seen (a caret may 
 rested() { # [QUIET]: windows that were acted on
 	local id q; for id in "${!pend[@]}"; do [ -z "${gone[$id]:-}" ] || { unset "pend[$id]"; continue; }
 		q=${pend[$id]%% *} a_=${pend[$id]#* }; [ -z "${1:-}" ] || { [[ $1 = 350 && $a_ =~ ^(click|text|keys|fill|find|scroll)\  ]] && q=350 || q=600; }; unset "pend[$id]"
-		settle $id $q 8000 || return 1
+		until settle $id $q 8000; do # a first window that is only for the start (Steam): the next takes its place
+			[[ $a_ = start ]] && isgone $id && until_ 15 heir $id || return 1; done
 		if [ -n "$same" ]; then echo "NOTHING changed in window $id by: $a_"; elif [[ -n $sameti && $a_ =~ ^(go|follow)\  ]]; then echo "window $id after $a_: the title is the same as before"; fi; done; :
+}
+heir() { # ID, which is gone: the window that came after it -> id, with its NAME and place
+	local n was=$1; n=$(ids | while read -r n; do [[ " ${first//$nl/ } ${touched[*]-} " == *" $n "* ]] || echo $n; done | tail -1); [ -n "$n" ] && ! isterm $n || return 1
+	echo "window $was was only for the start: now it is window $n"; gone[$was]=1; id=$n; touch_ $n
+	for n in "${!name[@]}"; do [ "${name[$n]}" != $was ] || { name[$n]=$id; keep "$n" $id; }; done
+	[ -z "${cell[$was]:-}" ] || { n=${cell[$was]}; unset "cell[$was]"; place $id "${ws[$was]}" "$n"; }; :
 }
 borrowed=
 giveback() { [ -z "$borrowed" ] || { p9msg -w win/$borrowed/ctl return 2>/dev/null; borrowed=; }; } # focus, workspace and pointer, to where the user was

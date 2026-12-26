@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""speech: who turns what you say into text. As installed: this machine.
+
+speech groq [MODEL]     Groq's API (whisper-large-v3): fast and cheap
+speech openai [MODEL]   OpenAI's API (gpt-4o-transcribe)
+speech URL MODEL        any other of OpenAI's kind, also your own: http://localhost:9000/v1
+speech local            this machine again
+speech                  which it is now
+
+With an API it asks for your key, tries it, and changes nothing if that fails. The
+key stays in ~/.config/wmfs/speech.env, which only you can read. What you say goes
+to that company then, while you hold the key or listening is on.
+"""
+import getpass, json, math, array, os, subprocess, sys, tempfile, wave
+
+conf = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+env, was = conf + "/wmfs/speech.env", conf + "/wmfs/speech.before"
+unit = conf + "/systemd/user/voxtype.service.d/wmfs.conf"
+KNOWN = {"groq": ("https://api.groq.com/openai/v1", "whisper-large-v3"), "openai": ("https://api.openai.com/v1", "gpt-4o-transcribe")}
+# names that are heard wrong else
+NAMES = "Claude, GlenFall, GitHub, Flatpak, Steam, Omarchy, Hyprland, Brave, YouTube, Spotify"
+
+
+def vox(*a, check=True, **k):
+    r = subprocess.run(["voxtype", "-q", *a], capture_output=True, text=True, **k)
+    if check and r.returncode:
+        sys.exit(f"speech: voxtype {' '.join(a[:3])}: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r
+
+
+def restart():
+    if not os.environ.get("WMFS_TEST"):
+        subprocess.run(["systemctl", "--user", "daemon-reload"], stderr=subprocess.DEVNULL)
+        subprocess.run(["systemctl", "--user", "try-restart", "voxtype.service"], stderr=subprocess.DEVNULL)
+
+
+def file():
+    return conf + "/voxtype/config.toml"
+
+
+def local():
+    if not os.path.exists(was):
+        return print("speech: it is this machine already")
+    with open(file(), "w") as f:
+        f.write(json.load(open(was))["config"])
+    for f in (was, env, unit):
+        if os.path.exists(f):
+            os.unlink(f)
+    restart()
+    print("speech: this machine again; the key is deleted")
+
+
+def api(url, model):
+    if not url.startswith(("https://", "http://localhost", "http://127.", "http://192.168.", "http://10.")):
+        sys.exit("speech: only https://, or a machine of your own network")
+    key = os.environ.get("SPEECH_KEY") or getpass.getpass(f"Your API key for {url} (it doesn't show; empty: none): ").strip()
+    if any(c.isspace() or c in "\"'\\" for c in key):
+        sys.exit("speech: that is no key")
+    before = open(file()).read()
+    try:
+        for k, v in {"engine": "whisper", "whisper.mode": "remote", "whisper.remote_endpoint": url, "whisper.remote_model": model, "whisper.remote_timeout_secs": "20"}.items():
+            vox("config", "set", k, v)
+        if "initial_prompt" not in "".join(l for l in before.splitlines() if not l.lstrip().startswith("#")):
+            vox("config", "set", "whisper.initial_prompt", NAMES)
+        with tempfile.NamedTemporaryFile(suffix=".wav") as t:
+            with wave.open(t, "wb") as w:
+                w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+                w.writeframes(array.array("h", [int(6000 * math.sin(i / 9)) for i in range(16000)]).tobytes())
+            t.flush()
+            r = vox("transcribe", t.name, check=False, env={**os.environ, "VOXTYPE_WHISPER_API_KEY": key})
+        if r.returncode:
+            sys.exit(f"speech: it didn't work, all is as before. {r.stderr.strip().splitlines()[-1][:300]}")
+        if not os.path.exists(was):  # not from one API to another
+            os.makedirs(os.path.dirname(was), exist_ok=True)
+            with open(was, "w") as f:
+                json.dump({"config": before}, f)
+        with open(os.open(env, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(f"VOXTYPE_WHISPER_API_KEY={key}\n")
+        os.makedirs(os.path.dirname(unit), exist_ok=True)
+        with open(unit, "w") as f:
+            f.write(f"# wmfs: the key for the speech API\n[Service]\nEnvironmentFile=-{env}\n")
+    except BaseException:
+        with open(file(), "w") as f:
+            f.write(before)
+        raise
+    restart()
+    print(f"speech: {model} at {url}. What you say goes there now. Back: p9msg script speech local")
+
+
+a = sys.argv[1:]
+if not a:
+    print("this machine" if not os.path.exists(was) else " at ".join(vox("config", "get", "whisper." + k).stdout.strip() for k in ("remote_model", "remote_endpoint")))
+elif a[0] in ("-h", "--help"):
+    print(__doc__)
+elif a == ["local"]:
+    local()
+elif a[0] in KNOWN and len(a) < 3:
+    api(KNOWN[a[0]][0], a[1] if len(a) > 1 else KNOWN[a[0]][1])
+elif len(a) == 2 and "://" in a[0]:
+    api(a[0].rstrip("/"), a[1])
+else:
+    sys.exit(__doc__)

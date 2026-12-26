@@ -24,6 +24,7 @@
 - Flatpaks: the program's file isn't there outside, so an address goes in by =flatpak run APP=; on the accessibility bus it is the pid of
   xdg-dbus-proxy, and both have one instance-id in =/proc/PID/root/.flatpak-info=. Its flags: =~/.var/app/APP/config/NAME-flags.conf=.
 - =voice= starts Claude in =~/.cache/glenfall= with =--settings ~/.config/wmfs/claude.json=: rules in a folder's own settings count only once it is trusted, and the home folder is never remembered as that.
+- =scripts/speech=: voxtype with an API of OpenAI's kind (=whisper.mode = remote=); the key is in =~/.config/wmfs/speech.env=, given to voxtype's service by a drop-in.
 - Spoken requests: =voice= leaves =$XDG_RUNTIME_DIR/wmfs-spoken=; the hooks in the skill's frontmatter run =voice asked= (asks for a short
   answer) and =voice answer= (shows it). But a session that Claude Code moves to its background agents loses a skill's hooks, so =voice follow= reads the session's log
   (=~/.claude/projects/*/*.jsonl=) for each step and the answer; what =batch= is at is in =/tmp/look/doing=. They show in =overlay/shell.qml=, by =quickshell ipc=, else by notify-send. Nothing is written to the user's Claude settings.
@@ -44,9 +45,6 @@ Don't run two of them that give windows the same NAME at once: =/tmp/look/names=
 
 * Missing
 
-- [ ] A person's word on all of it: voice, "in the background" and the notifications were tried headless, and by Claude, more than by hand.
-- [ ] Real hardware (so far: Omarchy in a VM), two monitors, other scales, a keyboard in use meanwhile.
-- [ ] Voice in a Hyprland that isn't Omarchy: its bindings load, more isn't tried.
 - [ ] NAMEs for each agent: two at once get in each other's way.
 - [ ] The user moves the mouse, and Claude stops.
 - [ ] Terminals other than foot, shells other than bash; events of windows that move; a page's text as a file.
