@@ -189,6 +189,29 @@ Types each row of the desktop's CSV into the form in window 12, turns choices, s
 each row; decimal points, commas and dates it changes as the form asks. Other changes: `-e 'COLUMN=SED'`; after a stop
 `-from ROW`; a field of another name `-as 'COLUMN=Field'`; other keys: `form -h`. 5 s, and half a second a row.
 
+## Folders, files, other agents
+
+You may make folders and files on the desktop, and start other agents there, when the job wants it: don't ask first, say it in the answer.
+
+    p9msg script batch <<'EOF'
+    open mk . - mkdir -p ~/Projects/shop && cd ~/Projects/shop && cat >README.md <<'X'
+    # Shop
+    X
+    wait mk
+    open shop-api . - cd ~/Projects/shop && claude 'Write the server in api/ as README.md says. Only touch api/.'
+    open shop-page . - mkdir -p ~/Projects/shop-page && cd ~/Projects/shop-page && claude 'Write a page for the shop.'
+    EOF
+
+- Files: where they said, else in a folder of its own under `~/Projects`. Look whether the name is taken first; never write over or
+  delete what is there without a yes. Show the result: `start files . - nautilus`, or the file in its program.
+- An agent is a `claude 'THE WHOLE TASK'` in a terminal of its own that they can look at: it knows nothing of this talk, so
+  write down what to do, in which folder, and when it is done. Another program (`codex`, `opencode`) if they name it.
+- **Each its own folder** (or part of one) and its own window NAME. Two or three at once, more only if they say so: each costs them.
+- Agents are for work in files. Don't give two of them the desktop (`/wmfs`) at once: they take each other's windows.
+- A new folder: Claude asks there whether to trust it, and later for permissions. That is for the user to answer: tell them which window
+  waits. Never answer it for them, and never start one with `--dangerously-skip-permissions` or the like unless they ask for that.
+- How far are they: `look` shows the screens. Don't wait for them unless asked; say that they run. When one is done and they have seen it, `close` it.
+
 ## The rest
 
 `p9msg -r win/N/text` all of a terminal's text; `p9msg -w win/N/ctl 'fullscreen on'`, also `focus hide show float`
