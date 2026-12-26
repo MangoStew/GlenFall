@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """voxtype.py MODEL: voxtype transcribes with this Parakeet model. Changes three
-lines of ~/.config/voxtype/config.toml, and nothing if it isn't on whisper.
+lines of ~/.config/voxtype/config.toml, and nothing if another engine or model
+was chosen there. While an API does it (speech), what `speech local` puts back.
 (`voxtype setup model --set` writes it under [whisper], where it doesn't work.)"""
-import os, re, shutil, subprocess, sys, tomllib
+import json, os, re, shutil, subprocess, sys, tomllib
 
 conf = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "voxtype", "config.toml")
 if not os.path.exists(conf):
@@ -10,10 +11,15 @@ if not os.path.exists(conf):
         sys.exit("voxtype has no config.toml yet: run voxtype setup, then this again")
     os.makedirs(os.path.dirname(conf), exist_ok=True)
     shutil.copyfile("/etc/voxtype/config.toml", conf)
-text = open(conf).read()
+was = os.path.join(os.path.dirname(os.path.dirname(conf)), "wmfs", "speech.before")
+api = os.path.exists(was)
+text = json.load(open(was))["config"] if api else open(conf).read()
+OURS = ("parakeet-tdt-0.6b-v3-Q8_0.gguf", "parakeet-tdt-0.6b-v2-Q8_0.gguf")
 old = tomllib.loads(text)
-if old.get("engine", "whisper") != "whisper":
-    print(f"{conf}: engine {old['engine']}, left as it is")
+first = old.get("engine", "whisper") == "whisper"
+model = old.get("parakeet", {}).get("model")
+if not first and (old["engine"] != "parakeet" or model not in OURS or model == sys.argv[1]):
+    print(f"{conf}: engine {old['engine']}, {model or 'its model'}, left as it is")
     sys.exit()
 line = 'engine = "parakeet"'
 if "engine" in old:
@@ -31,8 +37,12 @@ else:
     text = re.sub(r"(?m)^\[parakeet\].*$", lambda m: f'{m[0]}\nmodel = "{sys.argv[1]}"', text, count=1)
 new = tomllib.loads(text)
 assert new["engine"] == "parakeet" and new["parakeet"]["model"] == sys.argv[1], "config.toml is written in a way that I don't know"
-shutil.copyfile(conf, conf + ".before")
+if api:
+    json.dump({"config": text}, open(was, "w"))
+    sys.exit(print(f"{was}: {sys.argv[1]}, for when the API is off"))
+if first:
+    shutil.copyfile(conf, conf + ".before")
 open(conf, "w").write(text)
-print(f"{conf}: engine parakeet (before: {conf}.before)")
+print(f"{conf}: {sys.argv[1]} (as it was at first: {conf}.before)")
 if not os.environ.get("WMFS_TEST"):
     subprocess.run(["systemctl", "--user", "try-restart", "voxtype.service"], stderr=subprocess.DEVNULL)

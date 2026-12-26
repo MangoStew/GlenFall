@@ -258,3 +258,10 @@ What is open already is used, and comes to the user (asked for by them): =browse
 - The test's own: its program lay in =/tmp=, which the desktop in the container doesn't see.
 - On the screen, by Haiku: "Open GitHub" went into the open Brave, 14.8 s, 1 command. It was on the shown workspace already: bringing one over is tried headless only.
 - That try ran while the user was recording their screen. Ask before trying things on a desktop in use.
+
+"It sometimes reads my English as Russian" (the user, with parakeet v3): v3 guesses among 25 languages, and neither it nor voxtype has a setting for that. =install.sh= now takes parakeet v2, which knows English only,
+as GGUF from the same makers (voxtype doesn't fetch it by itself: by curl, with a checksum); =--any-language= keeps v3.
+
+- voxtype 1.3.2 with v2 on another machine, 18 recordings: no letter that isn't English. Kennedy's sentence whole. espeak's American and Russian voices: 12 sentences, 8 as said, "GlenFall" wrong in both.
+  Its Portuguese voice, which reads English by the rules of Portuguese: 5 sentences, none right, one empty. No person has spoken to it yet, and v3 wasn't run on the same recordings.
+- 0.9 to 1.2 s for a sentence there (Ryzen AI 5 340, on the CPU), the start of the program included.

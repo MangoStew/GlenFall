@@ -30,7 +30,8 @@ GlenFall/install.sh
 ```
 
 It asks nothing and gets what it needs: missing packages (sudo wants your password for them), dictation
-([voxtype](https://github.com/peteonrails/voxtype)) and its speech model (740 MB). `--no-voice` leaves dictation out.
+([voxtype](https://github.com/peteonrails/voxtype)) and its speech model (730 MB). `--no-voice` leaves dictation out.
+The model knows **only English**; if you speak another language to it: `install.sh --any-language` (25 languages of Europe; it guesses which one, sometimes wrong).
 Run it again to update. `GlenFall/install.sh remove` takes it out again.
 
 Then restart your browser once, open a new terminal, start `claude` and type `/wmfs`.

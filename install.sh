@@ -2,22 +2,32 @@
 # GlenFall, for you alone and without root: builds it, puts it into ~/.local, and
 # has Hyprland start it. Run it again to update; what is there already stays.
 # It asks nothing; only sudo wants your password if a package is missing.
-#	./install.sh [--no-voice] [--no-start]
+#	./install.sh [--no-voice] [--no-start] [--any-language | --english]
 #	./install.sh remove
 #	curl -fsSL https://raw.githubusercontent.com/MangoStew/GlenFall/main/install.sh | sh
-# --no-voice: without dictation and its speech model (740 MB). --no-start: not
-# now, only from the next login on.
+# --no-voice: without dictation and its speech model (730 MB). --no-start: not
+# now, only from the next login on. --any-language: you speak something else than
+# English to it (25 languages of Europe; it guesses which). It is remembered;
+# --english takes it back.
 set -eu
 main() { # all of it is read before any of it runs, also from a pipe
 repo=https://github.com/MangoStew/GlenFall
-voice=1 start=1 remove=
+voice=1 start=1 remove= lang=
 for a; do case $a in
-	-y) ;; --no-voice) voice=;; --no-start) start=;; remove) remove=1;;
-	*) echo "install.sh [--no-voice] [--no-start] | remove" >&2; exit 2;;
+	-y) ;; --no-voice) voice=;; --no-start) start=;; --any-language) lang=any;; --english) lang=en;; remove) remove=1;;
+	*) echo "install.sh [--no-voice] [--no-start] [--any-language | --english] | remove" >&2; exit 2;;
 esac; done
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 die() { echo "install.sh: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+english() { # FILE: the model for English only; voxtype doesn't fetch it by itself
+	mkdir -p "${1%/*}"
+	whole() { echo "f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa  $1" | sha256sum -c - >/dev/null 2>&1; }
+	[ -e "$1.part" ] && whole "$1.part" || { # it goes on where it was stopped
+		curl -fL --retry 3 -C - -o "$1.part" "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/${1##*/}" || return 1
+		whole "$1.part" || { rm -f "$1.part"; echo "what came isn't the model"; return 1; }; }
+	mv "$1.part" "$1"
+}
 packages() { # NAME...: from the system's repositories
 	say "Installing $* (sudo may want your password)"
 	sudo pacman -S --needed --noconfirm "$@" </dev/null
@@ -43,7 +53,7 @@ if [ -n "$remove" ]; then
 	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	[ ! -e "$conf/wmfs/speech.before" ] || python3 "$conf/p9wm/scripts/speech" local || :
 	for f in batch form look voice speech; do rm -f "$conf/p9wm/scripts/$f"; done
-	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still"
+	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still" "$conf/wmfs/any-language"
 	c=${XDG_CACHE_HOME:-$HOME/.cache}/glenfall; rm -f "$c/.claude/settings.json"; rmdir "$c/.claude" "$c" 2>/dev/null || : # what Claude made there stays
 	! have quickshell || quickshell kill -p "$conf/wmfs/overlay" >/dev/null 2>&1 || :
 	rm -rf "$conf/wmfs/overlay"
@@ -130,16 +140,19 @@ if [ -n "$voice" ] && ! have voxtype; then # as omarchy-voxtype-install does it
 	if have voxtype; then fresh=1; else echo "voxtype didn't install, so no voice; the rest works. Install it (https://github.com/peteonrails/voxtype), then run this again."; voice=; fi
 fi
 if [ -n "$voice" ]; then
-	m=parakeet-tdt-0.6b-v3-Q8_0.gguf ok=1 vc=$conf/voxtype/config.toml
+	ok=1 vc=$conf/voxtype/config.toml; mkdir -p "$conf/wmfs"
+	case $lang in any) : >"$conf/wmfs/any-language";; en) rm -f "$conf/wmfs/any-language";; esac
+	# v3 guesses the language, and took English for Russian; v2 knows only English
+	m=parakeet-tdt-0.6b-v2-Q8_0.gguf; [ ! -e "$conf/wmfs/any-language" ] || m=parakeet-tdt-0.6b-v3-Q8_0.gguf
 	if [ ! -e "$vc" ]; then
 		for f in "${OMARCHY_PATH:-/usr/share/omarchy}" "$HOME/.local/share/omarchy" /usr/share/omarchy; do
 			[ ! -e "$f/default/voxtype/config.toml" ] || { mkdir -p "$conf/voxtype"; cp "$f/default/voxtype/config.toml" "$vc"; break; }
 		done
 	fi
 	if [ ! -e "$data/voxtype/models/$m" ]; then
-		say "Fetching the speech model (740 MB). Speech stays on this machine."
-		voxtype setup --download --model $m --no-post-install </dev/null || {
-			ok=; echo "It didn't come: voice works with voxtype's usual model, and hears less well."
+		say "Fetching the speech model (730 MB). Speech stays on this machine."
+		if [ $m = parakeet-tdt-0.6b-v2-Q8_0.gguf ]; then english "$data/voxtype/models/$m"; else voxtype setup --download --model $m --no-post-install </dev/null; fi || {
+			ok=; echo "It didn't come: voice works with the model it had, or voxtype's usual one, which hears less well. Run this again to try once more."
 			[ -z "$fresh" ] || voxtype setup --download --no-post-install </dev/null || :; }
 	fi
 	[ -z "$ok" ] || python3 "$here/setup/voxtype.py" $m || :
