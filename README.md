@@ -2,6 +2,11 @@
 
 # GlenFall
 
+> [!WARNING]
+> **This is an early experiment. It is not well tested, and it will probably break.** So far it has run mostly in one
+> virtual machine with Omarchy. Claude can get things wrong, and the one you start by voice runs commands
+> **without asking you first**. Don't use it on a computer with anything you can't afford to lose.
+
 Tell Claude what to do on your desktop, by voice or in writing, and go on working.
 
 It opens programs and web pages, runs commands in terminals you can see, presses buttons by their
