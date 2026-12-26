@@ -76,4 +76,4 @@ desktops of other machines as files, and `p9wm`, a window system made of them. N
 
 MIT licence. Glenda was drawn by [Renée French](https://www.instagram.com/reneefrench/); her drawing is from
 [the Plan 9 site](https://9p.io/plan9/glenda.html), © Plan 9 Foundation, whose terms are there, not MIT.
-`art/parachute.py` drew the parachute and the pack.
+The parachute, the pack and its straps were added here.
