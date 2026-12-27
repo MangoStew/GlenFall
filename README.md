@@ -90,27 +90,30 @@ It asks for your API key and tries it first. What you say goes to that company t
 
 ## Change the agent
 
-**Another model.** Right Alt starts Claude Code with Haiku, the quickest. For another one, add this to `~/.config/hypr/hyprland.lua`, then log out and in:
-
-```lua
-hl.env("VOICE_MODEL", "sonnet")   -- or opus, or the full name of a model
-```
-
-If an agent is open already, Right Alt talks to that one, with the model it has: `/model` changes it there.
-
-**Another agent**, such as Codex, OpenCode or Gemini CLI. Any agent that can run shell commands in a terminal can drive the desktop:
-
-1. Start it in a terminal and tell it: `Read ~/.claude/skills/wmfs/SKILL.md and use the desktop as it says.` To have that always, put the line in the file it reads
-   its instructions from, often `AGENTS.md`.
-2. To speak to it, find the number of its window and give that to `voice`. Each sentence is sent when you pause; "stop listening", or the same command again, ends it:
+Right Alt and Super+Shift+V talk to Claude Code with Haiku, and start it if none is open. To change that:
 
 ```sh
-p9msg -r windows              # id=12 title="..."
-p9msg script voice 12
+p9msg script agent codex                 # or opencode, or gemini
+p9msg script agent claude --model opus   # Claude Code with another model, or other options
+p9msg script agent claude                # as installed
+p9msg script agent                       # which it is now
 ```
 
-What only works with Claude Code so far: **Right Alt** and **Super+Shift+V** (they look for it, and start it), the answers in the overlay (with another
-agent it stays at "Thinking"), and the swarm. Other agents ask for permission by their own settings, not by `claude.json`. None of them has been tested with GlenFall yet.
+It counts at once; what is open stays open. Any other agent that runs in a terminal and can run shell commands goes too. `{}` is where it takes its first
+request; without it the request is typed when it runs:
+
+```sh
+p9msg script agent 'myagent --ask {}'
+```
+
+An agent other than Claude Code is told to read the skill, `~/.claude/skills/wmfs/SKILL.md`, and to show you its answer with `p9msg script voice done`. What is different with it:
+
+- It asks for permission by its own settings; `claude.json` is only for Claude Code. If it keeps commands in a sandbox, it must let `p9msg` out.
+- The overlay shows its answer, but not the steps on the way.
+- The swarm is always Claude Code.
+- **It is new**: tried with stand-ins, not yet at work with a real Codex, OpenCode or Gemini.
+
+To speak to one window, whatever runs in it: `p9msg -r windows` tells its number, then `p9msg script voice 12`. The same again, or "stop listening", ends it.
 
 ## How it works
 

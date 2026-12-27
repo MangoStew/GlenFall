@@ -4,7 +4,7 @@
   =elements.go= buttons and fields by AT-SPI, =quiet.go= what needs no focus (addresses, =media=), the focus borrowed, =aside.go= which workspace is the background,
   =notify.go= notifications, =keys.go= and =wayland.go= a keyboard of our own, =terminal.go= foot's text.
 - =p9msg/=: the client. =internal/=: 9P, D-Bus. Only Go's standard library.
-- =scripts/=: =look=, =batch=, =form=, =voice=, =speech=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
+- =scripts/=: =look=, =batch=, =form=, =voice=, =agent=, =speech=, for =p9msg script NAME=; they go to =~/.config/p9wm/scripts=. =skill/SKILL.md=: the page for Claude.
 - =setup/=: what =install.sh= calls. =agent.sh ssh USER@HOST --= runs claude here with the desktop there.
 - =internal/= and =p9msg/= began as Plan9Linux's (its commit 11a54ff). A change to the protocol or to =p9msg= belongs in both.
 
@@ -24,6 +24,8 @@
 - Flatpaks: the program's file isn't there outside, so an address goes in by =flatpak run APP=; on the accessibility bus it is the pid of
   xdg-dbus-proxy, and both have one instance-id in =/proc/PID/root/.flatpak-info=. Its flags: =~/.var/app/APP/config/NAME-flags.conf=.
 - =voice= starts Claude in =~/.cache/glenfall= with =--settings ~/.config/wmfs/claude.json=: rules in a folder's own settings count only once it is trusted, and the home folder is never remembered as that.
+- =scripts/agent=: which agent =voice= looks for and starts, in =~/.config/wmfs/agent=, a command with ={}= for the request; no file: claude. An agent is found by the name of its
+  process, or of the script that node or python runs. Only Claude Code's log is read; others are told to run =voice done=. =test/agent-test.sh= has stand-ins for them.
 - =scripts/speech=: voxtype with an API of OpenAI's kind (=whisper.mode = remote=); the key is in =~/.config/wmfs/speech.env=, given to voxtype's service by a drop-in.
 - =browse= and =start= use what is open (=browser=, =opened= in =batch=) and =bring= it to the workspace that shows; such windows are in =/tmp/look/used=, and =close NAME= leaves them.
 - =scripts/swarm= groups tasks by program (no program is in two groups), starts a =claude -p= for each with the rights of the Claude that calls it, and waits. =WMFS_LOOK= is an agent's own =/tmp/look=;
@@ -48,6 +50,7 @@ test/background-test.sh		# "in the background": does anything of the user's ever
 test/click-test.sh		# no click goes astray
 test/swarm-test.sh		# which agent gets which task; needs only python
 test/open-test.sh		# is what is open already used, and brought along?
+test/agent-test.sh		# who gets what is said, and which agent is started
 #+end_src
 
 The last four take wmfs and p9msg from PATH, start a Hyprland without a screen (=headless.sh=), and don't touch yours. By ssh: in =systemd-run --user --wait --pipe=.

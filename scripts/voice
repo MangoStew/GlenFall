@@ -2,7 +2,8 @@
 """voice: listens until you run it again, and sends each sentence, with Return,
 to the Claude that uses the skill wmfs, whatever has the focus. If no Claude is
 open it starts one with that skill (haiku; or VOICE_MODEL), in ~/.cache/glenfall,
-with the permissions of ~/.config/wmfs/claude.json: all, unless you change that file. A pause ends a sentence. Saying "stop listening" ends it too. voice WIN: to that window.
+with the permissions of ~/.config/wmfs/claude.json: all, unless you change that file.
+Another agent than Claude: see p9msg script agent. A pause ends a sentence. Saying "stop listening" ends it too. voice WIN: to that window.
 The speech stays on this machine: voxtype transcribes. While Claude asks for a
 permission nothing is sent: Return would say yes.
 
@@ -12,11 +13,12 @@ For that "voice follow" reads the log that Claude Code keeps of the session. The
 hooks run "voice asked", which asks for short answers, and "voice answer", should the log be of no use.
 
 voice hold ... voice said   the same for a key held down: hold begins, said ends
+voice done "ANSWER"         shows an answer: for agents other than Claude Code, whose log isn't read
 
 -p SECONDS   how long a pause ends a sentence (0.7)
 -f FILE.wav  from a file instead of the microphone (16 kHz, mono), to try it
 """
-import argparse, array, collections, fcntl, glob, json, math, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time, wave
+import argparse, array, collections, fcntl, glob, json, math, os, queue, re, runpy, shlex, signal, subprocess, sys, tempfile, threading, time, wave
 
 RATE, FRAME = 16000, 320  # 20 ms
 run = os.environ.get("XDG_RUNTIME_DIR") or sys.exit("voice: no XDG_RUNTIME_DIR")
@@ -48,6 +50,14 @@ def overlay(kind, text="", win="", ms=0, **more):
 def draws_itself():
     """voxtype has a display of its own while it records."""
     return subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", "voxtype/quickshell|voxtype-osd"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+command = runpy.run_path(os.path.join(os.path.dirname(os.path.realpath(__file__)), "agent"))["command"]  # what starts the agent
+
+
+def called():
+    """The name of the agent that is set."""
+    return os.path.basename(command()[0])
 
 
 def tell(text, kind="note", ms=5000):
@@ -145,9 +155,20 @@ def stat(pid):
     return s[s.index("(") + 1:s.rindex(")")], int(s[s.rindex(")") + 2:].split()[1])
 
 
-def claude():
-    """The line in windows of the Claude to talk to: the one that last ran look
+def runs(pid, name):
+    """Is that process this agent? Some are scripts, which node or python runs."""
+    if stat(pid)[0] == name:
+        return True
+    a = open(f"/proc/{pid}/cmdline", "rb").read().decode(errors="replace").split("\0")
+    if re.match(r"(node|bun|deno|python[\d.]*|(ba|da)?sh)$", os.path.basename(a[0])):
+        a = [w for w in a[1:] if not w.startswith("-")][:1] if a[1:2] != ["-c"] else []
+    return bool(a) and re.sub(r"\.(m?js|py|sh)$", "", os.path.basename(a[0])) == name
+
+
+def open_(name="", win=""):
+    """The line in windows of the agent to talk to, and its pid: the one that last ran look
     or batch, else one with wmfs in its title, else the one begun last."""
+    name = name or called()
     try:
         used = int(open("/tmp/look/claude").read())
     except (OSError, ValueError):
@@ -156,10 +177,10 @@ def claude():
     found = []
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
-            if stat(pid)[0] != "claude":
+            if not runs(pid, name):
                 continue
             up = int(pid)
-            if re.search(rb"\0(--bg-|bg-|daemon\0)", open(f"/proc/{pid}/cmdline", "rb").read()):
+            if name == "claude" and re.search(rb"\0(--bg-|bg-|daemon\0)", open(f"/proc/{pid}/cmdline", "rb").read()):
                 continue  # its helpers
             if b"\0WMFS_LOOK=" in b"\0" + open(f"/proc/{pid}/environ", "rb").read():
                 continue  # an agent of a swarm
@@ -168,7 +189,8 @@ def claude():
                 up = stat(up)[1]
                 here = [l for l in lines if l.endswith(f" pid={up}")]
                 if len(here) == 1:
-                    found.append((int(pid) == used, "wmfs" in here[0], began, here[0], pid))
+                    if not win or here[0].startswith(f"id={win} "):
+                        found.append((int(pid) == used, "wmfs" in here[0], began, here[0], pid))
                     break
         except (OSError, ValueError):
             continue
@@ -311,7 +333,7 @@ def follow(told):
             looked = time.time()
             if not win:
                 try:
-                    to = claude()
+                    to = open_("claude")
                 except OSError:
                     to = None
                 win = re.match(r"id=(\d+)", to[0])[1] if to else ""
@@ -400,45 +422,85 @@ def room():
     return d, " --settings " + shlex.quote(may)
 
 
+def first(text):
+    """The first thing that an agent other than Claude Code is told: it knows no /wmfs."""
+    skill = os.path.expanduser("~/.claude/skills/wmfs/SKILL.md")
+    return (f"Read {skill} and use this desktop as it says. I speak to you and don't see your window: whenever you are done, now and later, "
+            f"run: p9msg script voice done 'your answer in one short sentence'. Now: {text}")
+
+
 def deliver(text):
-    """To the Claude to talk to; if none is open one is started, with it."""
+    """To the agent to talk to; if none is open one is started, with it."""
     with open(os.path.join(run, "wmfs-voice.lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # what is said while it starts waits, and starts no other
-        to = claude()
+        name = called()
+        to = open_(name)
         if to:
-            return send(re.match(r"id=(\d+)", to[0])[1], text, to[1])
-        due(0, text)
-        ask = shlex.quote("/wmfs " + text)
+            return send(re.match(r"id=(\d+)", to[0])[1], text, to[1], name)
         if re.search(r"\bin (the )?background\b", text, re.I):
-            os.environ["P9BACKGROUND"] = "1"  # Claude's own terminal too
-        there, may = room()
-        p9("run", "-b", f"cd {shlex.quote(there)} && claude{may} --model {os.environ.get('VOICE_MODEL', 'haiku')} {ask}")
+            os.environ["P9BACKGROUND"] = "1"  # the agent's own terminal too
+        words, (there, may) = command(), room()
+        if name == "claude":
+            due(0, text)
+            say = "/wmfs " + text
+            model = "" if any(w.split("=")[0] == "--model" for w in words) else " --model " + shlex.quote(os.environ.get("VOICE_MODEL", "haiku"))
+            words[0] += may + model
+            run_ = " ".join([words[0]] + [shlex.quote(w.replace("{}", say)) for w in words[1:]])
+        else:
+            overlay("note", f"Starting {name}", ms=6000, said=text)
+            say = first(text)
+            run_ = shlex.join(w.replace("{}", say) for w in words)
+        p9("run", "-b", f"cd {shlex.quote(there)} && {run_}")
         for _ in range(100):
             time.sleep(0.1)
-            if claude():
-                return time.sleep(1)  # till it reads its keys
-        raise OSError("Claude didn't start")
+            if to := open_(name):
+                time.sleep(1)  # till it reads its keys
+                if not any("{}" in w for w in words):
+                    win = re.match(r"id=(\d+)", to[0])[1]
+                    settle(win)
+                    send(win, say, to[1], name)
+                return
+        raise OSError(f"{name} didn't start")
 
 
-def asking(win):
-    """Does Claude wait there for a yes?"""
+def settle(win):
+    """Waits till what its window shows stays the same, 15 s at most."""
+    was = None
+    for _ in range(15):
+        now = p9("-r", f"win/{win}/text")
+        if now == was and now.strip():
+            return
+        was = now
+        time.sleep(1)
+
+
+def asking(win, name="claude"):
+    """Does the agent wait there for a yes?"""
     try:
         last = [l for l in p9("-r", f"win/{win}/text").splitlines() if l.strip()][-20:]
     except OSError:
         return False
     if any("Yes, I trust this folder" in l for l in last):
         return "Trust Claude's own folder? In its window: arrow down to Yes, then Enter"
+    if name != "claude" and any(re.search(r"^\W*[›●]\s*1\.\s", l) for l in last):
+        return True
     return any(re.search(r"^\W*❯\s*1\.|\bpassw(or)?d\b.*:\s*$|\[[yY]/[nN]\]\s*$", l) for l in last)
 
 
-def send(win, text, pid=0):
+def send(win, text, pid=0, name=""):
+    if not name:  # a window that was given: is it a Claude, whose log can be read?
+        to = open_("claude", win)
+        pid, name = (to[1], "claude") if to else (0, "other")
     told = False
-    while asking(win):
+    while asking(win, name):
         if not told:
             tell(f"waits: that window asks something. Answer it there, then this is sent: {text}", "asks", 20000)
         told = True
         time.sleep(0.5)
-    due(pid, text, win)
+    if name == "claude":
+        due(pid, text, win)
+    else:
+        overlay("note", "Sent", win, 4000, said=text)
     p9("-w", f"win/{win}/type", text)
     time.sleep(0.15)  # or Claude takes both for something pasted, and Return for a line break
     p9("-w", f"win/{win}/keys", "return")
@@ -462,13 +524,20 @@ def each(todo, win):
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("win", nargs="?", metavar="WIN|hold|said|asked|answer|follow")
+ap.add_argument("win", nargs="?", metavar="WIN|hold|said|done|asked|answer|follow")
+ap.add_argument("answer", nargs="?")
 ap.add_argument("-p", type=float, default=0.7, dest="pause")
 ap.add_argument("-f", dest="file")
 args = ap.parse_args()
 
 if args.win == "follow":
     follow(json.load(sys.stdin))
+    sys.exit(0)
+if args.win == "done":
+    text = brief(args.answer or "")
+    ms = max(4000, min(10000, 2500 + 50 * len(text)))
+    if text and not overlay("answer", text, ms=ms, result="ok"):
+        subprocess.run(["notify-send", "-a", "GlenFall", "-t", str(ms), "-h", "string:x-canonical-private-synchronous:voice", "--", called().capitalize(), text.replace("&", "&amp;").replace("<", "&lt;")], check=False)
     sys.exit(0)
 if args.win in ("asked", "answer"):
     told = json.load(sys.stdin)
@@ -514,7 +583,7 @@ try:
     lines = p9("-r", "windows").splitlines()
 except OSError as e:
     sys.exit(f"voice: {e}: does wmfs run?")
-win, title = args.win, "Claude"
+win, title = args.win, called().capitalize()
 if win:
     line = next((l for l in lines if l.startswith(f"id={win} ")), None)
     if not line:

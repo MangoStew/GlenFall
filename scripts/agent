@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""agent: which agent Right Alt talks to, and starts if none is open. As installed: Claude Code.
+
+agent codex               Codex; also: opencode, gemini, claude
+agent COMMAND {}          any other that runs in a terminal; {} is where it takes what you
+                          say first: agent 'mine --ask {}'. Without {} it is typed once it runs
+agent claude --model opus the same for one of the known: with options of your own
+agent                     which it is now
+
+It counts at once. An agent that is open already is talked to as it is.
+"""
+import os, shlex, shutil, sys
+
+file = (os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) + "/wmfs/agent"
+# where each takes a first request and goes on from there
+KNOWN = {"claude": "{}", "codex": "{}", "gemini": "--prompt-interactive {}", "opencode": "--prompt {}"}
+
+
+def command():
+    """What starts it, in words; one of them is {} if it takes a request."""
+    try:
+        words = shlex.split(open(file).read())
+    except (OSError, ValueError):
+        words = []
+    words = words or ["claude"]
+    if not any("{}" in w for w in words):
+        words += KNOWN.get(os.path.basename(words[0]), "").split()
+    return words
+
+
+def main(a):
+    if a and a[0] in ("-h", "--help"):
+        return print(__doc__)
+    if not a:
+        return print(shlex.join(command()).replace("'{}'", "{}"))
+    try:
+        words = shlex.split(a[0]) if len(a) == 1 else a
+    except ValueError as e:
+        sys.exit(f"agent: {e}")
+    if not words:
+        sys.exit(__doc__)
+    if not shutil.which(os.path.expanduser(words[0])):
+        sys.exit(f"agent: no {words[0]} here; it stays {command()[0]}. How to install it: p9msg script where {os.path.basename(words[0])}")
+    if words == ["claude"]:
+        if os.path.exists(file):
+            os.unlink(file)
+    else:
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        with open(file, "w") as f:
+            f.write(shlex.join(words) + "\n")
+    print(f"agent: Right Alt talks to {os.path.basename(words[0])} now" + ("" if words == ["claude"] else ". Back: p9msg script agent claude"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
