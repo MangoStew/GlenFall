@@ -3,18 +3,18 @@
 # GlenFall
 
 > [!WARNING]
-> **This is an early experiment. It is not well tested, and it will probably break.** Claude can get things wrong,
-> and the local dictation model isn't perfect either: it can mishear you, and what it heard is sent as it is. The Claude
+> **This is an early experiment. It is not well tested, and it will probably break.** The agent can get things wrong,
+> and the local dictation model isn't perfect either: it can mishear you, and what it heard is sent as it is. The agent
 > you start by voice runs commands **without asking you first**. Don't use it on a computer with anything you can't afford to lose.
 
-Tell Claude what to do on your desktop, by voice or in writing, and go on working.
+Tell an agent what to do on your desktop, by voice or in writing, and go on working.
 
 It opens programs and web pages, runs commands in terminals you can see, presses buttons by their
 names, fills in forms, plays and pauses music, arranges windows. It doesn't take your pointer or
 your focus for that. Say *in the background* and it happens on a workspace that you don't use.
 
-<p align="center"><a href="docs/demo.mp4"><img src="docs/demo.gif" width="720" alt="Demo, sped up: an agent finishes a browser game in the background, the theme changes, the game is played while Claude writes a post beside it"></a><br>
-<b><a href="docs/demo.mp4">Watch the demo</a></b> (1:15, with music, at 1.5 times the speed). The requests were spoken by a computer voice, and Claude was told beforehand how to do them.</p>
+<p align="center"><a href="docs/demo.mp4"><img src="docs/demo.gif" width="720" alt="Demo, sped up: an agent finishes a browser game in the background, the theme changes, the game is played while the agent writes a post beside it"></a><br>
+<b><a href="docs/demo.mp4">Watch the demo</a></b> (1:15, with music, at 1.5 times the speed). The requests were spoken by a computer voice, and the agent was told beforehand how to do them.</p>
 
 It is for **Hyprland 0.55 or later with a Lua configuration, such as [Omarchy](https://omarchy.org)**, and
 [Claude Code](https://claude.com/claude-code). Hyprland stays as it is: no patch, no plugin.
@@ -44,13 +44,13 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | | |
 |---|---|
 | `/wmfs play The Final Countdown on YouTube` | in Claude Code; after that just write |
-| hold **Right Alt**, speak, let go | goes to that Claude, whatever window you are in; if none is open, one starts |
+| hold **Right Alt**, speak, let go | goes to that agent, whatever window you are in; if none is open, one starts |
 | **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
-| "Do these **with a swarm**: ..." | several Claudes at once, hidden; the one you talk to hands out the work and gives you one answer. Tasks that use the same program go to one of them. Some 25% faster for small things, little for bigger ones, at 2 to 3 times the use of your plan |
+| "Do these **with a swarm**: ..." | several agents at once, hidden; the one you talk to hands out the work and gives you one answer. Tasks that use the same program go to one of them. Some 25% faster for small things, little for bigger ones, at 2 to 3 times the use of your plan |
 | "... **in the background**" | it works on a workspace you don't use; see below |
 
-When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, what Claude is doing right now, and its
-answer for a few seconds; click an answer or a question to go to that Claude (while it works, clicks go through to what is below). It takes its colours, border and font from your Hyprland or Omarchy theme.
+When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows what was heard, what the agent is doing right now, and its
+answer for a few seconds; click an answer or a question to go to that agent (while it works, clicks go through to what is below). It takes its colours, border and font from your Hyprland or Omarchy theme.
 
 <img src="art/overlay.png" width="640" alt="The overlay, twice: at work, with a turning ring, the steps that are done with a check and the one it is at; and done, with a big check.">
 
@@ -63,19 +63,19 @@ Say or write it anywhere in what you ask:
 > **in the background**, update the system and tell me if anything fails
 
 - It opens everything on a workspace that is empty: 9, or the next one below that you don't use. **Super+9** takes you there, as to any other.
-- Your windows, tabs, focus and pointer stay as they are, and Claude can't touch the windows you had open.
+- Your windows, tabs, focus and pointer stay as they are, and the agent can't touch the windows you had open.
 - A notification says when it is done, or if it needs you; a click on it takes you there.
 - "Show me the background" shows it. "Close what is in the background" ends it.
 
-If something asks for your password, you get a notification; a click takes you to that terminal. Claude never types it.
+If something asks for your password, you get a notification; a click takes you to that terminal. The agent never types it.
 
 **Installs, downloads, updates and builds run in a terminal that you see**; the hidden ways refuse the usual commands for them. `p9msg script where godot` says
 in about two seconds whether a program is here and how it starts, or how to install it (the system's packages, the AUR, Flathub).
 
 **"Like that post"**, "open this one": it looks at your screen, does it by the button's name or else with the mouse, and looks if it worked.
-A click that you didn't make? `p9msg -r clicks` lists the last ones that came from Claude, and why.
+A click that you didn't make? `p9msg -r clicks` lists the last ones that came from the agent, and why.
 
-**It remembers where things are.** What Claude had to search for, a program, a script, a folder, it keeps in `~/.config/wmfs/known.md` and in the
+**It remembers where things are.** What the agent had to search for, a program, a script, a folder, it keeps in `~/.config/wmfs/known.md` and in the
 skill, so the next one goes straight there. `p9msg script learn` shows it, `learn -f NAME` forgets one, and you can tell it yourself:
 `p9msg script learn 'backup = ~/tools/backup.sh'`.
 
@@ -101,12 +101,12 @@ p9msg -w media pause
 p9msg -r README                           # all the files
 ```
 
-So any agent or script can use it, not only Claude. For whole jobs there are scripts: `p9msg script batch -h`.
+So any agent or script can use it, not only Claude Code. For whole jobs there are scripts: `p9msg script batch -h`.
 
 **Whoever can open these files can do what you can on your desktop.** The socket is in
 `$XDG_RUNTIME_DIR/p9/srv`, which only you can enter.
 
-**The Claude that you talk to doesn't ask before it does something.** Right Alt starts it in `~/.cache/glenfall`, and
+**The agent that you talk to doesn't ask before it does something.** Right Alt starts it in `~/.cache/glenfall`, and
 `~/.config/wmfs/claude.json` allows it all commands and files, as nobody wants to walk to a terminal to say yes. It reads web pages, and
 a page can try to talk it into something. If you want to be asked, take the names out of `"allow"` in that file; updates leave it alone.
 A `claude` that you start elsewhere asks as always.
