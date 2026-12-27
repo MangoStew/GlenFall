@@ -15,10 +15,19 @@ hooks run "voice asked", which asks for short answers, and "voice answer", shoul
 voice hold ... voice said   the same for a key held down: hold begins, said ends
 voice done "ANSWER"         shows an answer: for agents other than Claude Code, whose log isn't read
 
+Several tasks at once: each by an agent of its own that has no window (always Claude Code),
+in the background, four at a time, the next waits. Shift + Right Alt begins one by voice.
+
+voice task "TEXT"     begins one
+voice tasks           which there are, and what came of the last ones
+voice stop [N]        ends it, or all
+voice open N          goes on with it in a terminal
+voice wait N          till it has ended
+
 -p SECONDS   how long a pause ends a sentence (0.7)
 -f FILE.wav  from a file instead of the microphone (16 kHz, mono), to try it
 """
-import argparse, array, collections, fcntl, glob, json, math, os, queue, re, runpy, shlex, signal, subprocess, sys, tempfile, threading, time, wave
+import argparse, array, collections, fcntl, glob, json, math, os, queue, re, runpy, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, wave
 
 RATE, FRAME = 16000, 320  # 20 ms
 run = os.environ.get("XDG_RUNTIME_DIR") or sys.exit("voice: no XDG_RUNTIME_DIR")
@@ -238,10 +247,10 @@ STEPS = {"swarm": "{}", "browse": "Opening {2}", "window": "Opening {2}", "tab":
          "put": "Arranging windows", "tile": "Arranging windows", "columns": "Arranging windows", "clip": "Copying", "clipsh": "Copying", "reopen": "Restarting the browser"}
 
 
-def step():
+def step(where="/tmp/look"):
     """What batch does right now, in words."""
     try:
-        verb, _, rest = open("/tmp/look/doing").read().partition(" ")
+        verb, _, rest = open(where + "/doing").read().partition(" ")
     except OSError:
         return ""
     if verb in ("browse", "window", "start", "open"):  # NAME WS CELL WHAT
@@ -474,6 +483,169 @@ def settle(win):
         time.sleep(1)
 
 
+SLOTS = range(1, 5)  # so many tasks at once
+
+
+def place(n):
+    return f"/tmp/look/task-{n}"
+
+
+def task(n):
+    """What is known of the task that has, or had, this place."""
+    try:
+        t = json.load(open(place(n) + "/task"))
+    except (OSError, ValueError):
+        return None
+    t["live"] = False
+    try:
+        t["live"] = not t.get("done") and open(f"/proc/{t['pid']}/stat").read().rsplit(")", 1)[1].split()[19] == t["began"]
+    except (OSError, IndexError):
+        pass
+    return t
+
+
+def begin(text):
+    """A task of its own, done by a process that goes on after this one."""
+    if not shutil.which("claude"):
+        return tell("tasks of their own need Claude Code, which isn't here")
+    overlay("")  # it listens no more
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "work", "--", text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def work(text):
+    """Waits for a place, has a Claude do it, and shows its steps and its answer as a card."""
+    os.makedirs("/tmp/look", exist_ok=True)
+    lock = n = None
+    told = False
+    while not n:
+        for i in SLOTS:
+            lock = open(place(i) + ".lock", "w")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                n = i
+                break
+            except OSError:
+                lock.close()
+        if not n:
+            if not told:
+                tell(f"{len(SLOTS)} tasks are at work: this one waits for its turn. {text}")
+            told = True
+            time.sleep(0.5)
+    d = place(n)
+    os.makedirs(d, exist_ok=True)
+    for f in ("names", "tabs", "used", "doing", "task"):  # of the one before
+        if os.path.exists(f"{d}/{f}"):
+            os.unlink(f"{d}/{f}")
+    me = {"text": text, "pid": os.getpid(), "began": open("/proc/self/stat").read().rsplit(")", 1)[1].split()[19], "since": time.time()}
+
+    def save(**more):
+        me.update(more)
+        with open(d + "/task.new", "w") as f:
+            json.dump(me, f)
+        os.rename(d + "/task.new", d + "/task")
+
+    def card(kind, text_="", **more):
+        return overlay(kind, text_, task=n, said=text, **more)
+
+    save()
+    card("doing", "Thinking", ms=45000)
+    others = [f"{i}: {t['text']}" for i in SLOTS if i != n and (t := task(i)) and t["live"]]
+    ask = "\n".join([
+        "/wmfs " + text, "",
+        f"(Spoken, as task {n}, beside other work on this desktop. All of it in the background: every batch begins with the line background; what you open goes there. "
+        "Touch no window that you didn't open, don't switch workspaces, start no other agents, send no notification: your last message is shown. "
+        "Nobody can answer while you work: do what is sensible, or say at the end what is missing. End with one short sentence, only the result.)",
+        *(["(At work now: " + "; ".join(others) + ". If one of them uses a program that you need too, and it isn't the browser, first run p9msg script voice wait with its number, with a timeout of 600000.)"] if others else [])])
+    there, may = room()
+    words = command() if called() == "claude" else ["claude"]
+    own = [w for w in words[1:] if w != "{}"] + shlex.split(may)
+    if not any(w.split("=")[0] == "--model" for w in own):
+        own += ["--model", os.environ.get("VOICE_MODEL", "haiku")]
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE" and not k.startswith("CLAUDE_CODE_")}
+    end = {}
+    with open(d + "/err", "w+") as err:
+        p = subprocess.Popen([words[0], "-p", "--output-format", "stream-json", "--verbose", *own], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
+                             start_new_session=True, cwd=there, env={**env, "WMFS_LOOK": d})
+
+        def stopped(*_):
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            save(done=True, answer="stopped")
+            card("")
+            os._exit(1)
+
+        signal.signal(signal.SIGTERM, stopped)
+        now = ["Thinking"]
+
+        def shows():  # beside the reading, which waits for the next line
+            last, sent = None, 0.0
+            while not end:
+                what = (now[0], step(d))
+                if what != last or time.time() - sent > 20:
+                    last, sent = what, time.time()
+                    card("doing", what[0], step=what[1], ms=45000)
+                time.sleep(0.2)
+
+        shower = threading.Thread(target=shows, daemon=True)
+        shower.start()
+        p.stdin.write(ask.encode())
+        p.stdin.close()
+        for l in p.stdout:
+            try:
+                m = json.loads(l)
+            except ValueError:
+                continue
+            if m.get("session_id") and "session" not in me:
+                save(session=m["session_id"])
+            if m.get("type") == "result":
+                end = m
+                break
+            for b in (m.get("message") or {}).get("content") or [] if m.get("type") == "assistant" and not m.get("parent_tool_use_id") else []:
+                if b.get("type") == "text" and b.get("text", "").strip():
+                    now[0] = brief(b["text"], 120)
+                elif b.get("type") == "tool_use":
+                    now[0] = does(b) or now[0]
+        try:
+            p.wait(20)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGTERM)
+        err.seek(0)
+        said = brief(str(end.get("result") or err.read().strip()[-200:] or "It ended without an answer"))
+    bad = not end or bool(end.get("is_error"))
+    end = end or {"none": True}
+    shower.join(5)  # so that none of its steps comes after the answer
+    save(done=True, answer=said, bad=bad)
+    ms = max(8000, min(20000, 5000 + 80 * len(said)))
+    if not card("answer", said, ms=ms, result="bad" if bad else "ok"):
+        subprocess.run(["notify-send", "-a", "GlenFall", "-t", str(ms), "--", text[:80].replace("&", "&amp;").replace("<", "&lt;"), said.replace("&", "&amp;").replace("<", "&lt;")], stderr=subprocess.DEVNULL, check=False)
+
+
+def tasks(verb, n):
+    if n and not (n.isdigit() and int(n) in SLOTS and task(int(n))):
+        sys.exit(f"voice: no task {n}")
+    all_ = [(i, t) for i in ([int(n)] if n else SLOTS) if (t := task(i))]
+    if verb == "tasks":
+        for i, t in all_:
+            print(f"{i} " + (f"at work, {time.time() - t['since']:.0f} s" if t["live"] else ("FAILED" if t.get("bad") or not t.get("done") else "done") + f": {t.get('answer', 'it was cut short')}") + f" | {t['text']}")
+        return
+    if verb == "stop":
+        live = [i for i, t in all_ if t["live"] and not os.kill(t["pid"], signal.SIGTERM)]
+        return print("stopped: " + ", ".join(map(str, live)) if live else "voice: none is at work")
+    if not n:
+        sys.exit(f"voice: {verb} which? voice tasks tells")
+    t = all_[0][1]
+    if verb == "wait":
+        while (now := task(int(n))) and now["live"] and now["pid"] == t["pid"]:
+            time.sleep(0.5)
+        return print(f"task {n} has ended")
+    if t["live"] or not t.get("session"):
+        sys.exit(f"voice: task {n} " + ("is still at work" if t["live"] else "can't be gone on with"))
+    there, may = room()
+    p9("run", "-b", f"cd {shlex.quote(there)} && claude{may} --resume {shlex.quote(t['session'])}")
+
+
 def asking(win, name="claude"):
     """Does the agent wait there for a yes?"""
     try:
@@ -524,7 +696,7 @@ def each(todo, win):
 
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("win", nargs="?", metavar="WIN|hold|said|done|asked|answer|follow")
+ap.add_argument("win", nargs="?", metavar="WIN|hold|said|done|task|tasks|stop|open|wait|asked|answer|follow")
 ap.add_argument("answer", nargs="?")
 ap.add_argument("-p", type=float, default=0.7, dest="pause")
 ap.add_argument("-f", dest="file")
@@ -548,13 +720,36 @@ if args.win in ("asked", "answer"):
     sys.exit(0)
 heard = os.path.join(run, "wmfs-said")
 if args.win == "listening":
-    overlay("listening")
+    overlay("listening", args.answer or "")
+    sys.exit(0)
+if args.win == "work":
+    work(args.answer)
+    sys.exit(0)
+if args.win == "task":
+    begin(args.answer) if (args.answer or "").strip() else sys.exit("voice: task WHAT?")
+    sys.exit(0)
+if args.win in ("tasks", "stop", "open", "wait"):
+    tasks(args.win, args.answer)
+    sys.exit(0)
+fresh, held = os.path.join(run, "wmfs-fresh"), os.path.join(run, "wmfs-held")  # when Shift + Right Alt went down, and Right Alt
+if args.win == "fresh":  # both keys' commands run then, in any order
+    open(fresh, "w").close()
+    if not draws_itself():
+        time.sleep(0.2)
+        if os.path.exists(fresh):  # not let go already
+            overlay("listening", "Listening: a new task")
     sys.exit(0)
 if args.win == "hold":
+    open(held, "w").close()
     if not draws_itself():
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "listening"])  # the recording doesn't wait for it
     os.execvp("voxtype", ["voxtype", "record", "start", "--file=" + heard, "--no-auto-submit"])
 if args.win == "said":
+    try:
+        own = abs(os.stat(fresh).st_mtime - os.stat(held).st_mtime) < 1.5
+        os.unlink(fresh)
+    except OSError:
+        own = False
     if not os.environ.get("VOICE_TEST"):
         r = subprocess.run(["voxtype", "record", "stop", "--wait"], capture_output=True, text=True)
         if r.returncode not in (0, 3):  # 3: there was nothing to hear
@@ -572,7 +767,7 @@ if args.win == "said":
         overlay("")
     else:
         try:
-            deliver(text)
+            begin(text) if own else deliver(text)
         except OSError as e:
             tell(f"not sent ({e}): {text}")
     sys.exit(0)

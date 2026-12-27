@@ -2,7 +2,7 @@
 // step that it takes, its answer for a few seconds. scripts/voice tells it:
 //	quickshell ipc -p DIR call glenfall say '{"kind":"answer","text":"Done.","result":"ok"}'
 // kind: listening doing answer asks note, or "" for nothing; result: ok, bad, or
-// not known. It looks like Hyprland's windows: border, rounding, gaps, font and
+// not known; task: 1 to 4 for a small card of its own, at the right. It looks like Hyprland's windows: border, rounding, gaps, font and
 // colours are read from there, and from Omarchy's theme if there is one, anew
 // each time that it appears. Without any movement: touch ~/.config/wmfs/still
 import QtQuick
@@ -64,7 +64,10 @@ ShellRoot {
 
 	IpcHandler {
 		target: "glenfall"
-		function say(json: string): void { root.show(JSON.parse(json)) }
+		function say(json: string): void {
+			const m = JSON.parse(json)
+			if (m.task) { const c = cards.instances.find(c => c.modelData === m.task); if (c) c.show(m) } else root.show(m)
+		}
 	}
 	Timer { id: away; interval: root.ms; onTriggered: over.hovered ? restart() : root.kind = "" }
 	Timer { interval: 1000; repeat: true; running: root.kind === "doing"; onTriggered: root.secs++ }
@@ -259,6 +262,95 @@ ShellRoot {
 		}
 	}
 
+	// Tasks that run beside: a small card each, one above the other in the corner.
+	property var shown: [] // whose cards show, the lowest first
+	Variants {
+		id: cards
+		model: [1, 2, 3, 4]
+		PanelWindow {
+			id: small
+			required property int modelData
+			property string kind: ""
+			property string look: "doing"
+			property string said: ""
+			property string text: ""
+			property string step: ""
+			property string result: ""
+			property int secs: 0
+			readonly property bool busy: look === "doing"
+			readonly property color tint: busy ? theme.border[0] : result === "bad" ? theme.warning : theme.good
+			readonly property int at: root.shown.indexOf(modelData)
+
+			function show(m) {
+				if (!m.kind) { leave(); return }
+				if (kind === "") {
+					theme.read()
+					const f = Hyprland.focusedMonitor
+					screen = Quickshell.screens.find(s => f && s.name === f.name) || Quickshell.screens[0]
+					secs = 0
+					root.shown = root.shown.concat([modelData])
+				} else if (m.kind === "doing" && look !== "doing") secs = 0
+				said = m.said || said
+				text = m.text || ""
+				step = m.step || ""
+				result = m.result || ""
+				look = kind = m.kind
+				gone.interval = m.ms || 45000
+				gone.restart()
+				if (kind === "answer") tick.draw()
+			}
+			function leave() { kind = ""; root.shown = root.shown.filter(n => n !== modelData) }
+			Timer { id: gone; onTriggered: onit.hovered ? restart() : small.leave() }
+			Timer { interval: 1000; repeat: true; running: small.kind === "doing"; onTriggered: small.secs++ }
+			Process { id: open; command: ["p9msg", "script", "voice", "open", String(small.modelData)] }
+
+			visible: kind !== ""
+			color: "transparent"
+			anchors { bottom: true; right: true }
+			margins { bottom: theme.gap + theme.thick + 6 + Math.max(0, at) * (height + 8); right: theme.gap + theme.thick + 6 }
+			exclusiveZone: 0
+			implicitWidth: 380
+			implicitHeight: 92
+			mask: busy ? none : all // as with the large one
+			Region { id: all; item: box }
+			Region { id: none }
+			WlrLayershell.layer: WlrLayer.Overlay
+			WlrLayershell.namespace: "glenfall-task"
+			WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+			Rectangle {
+				id: box
+				anchors.fill: parent
+				radius: theme.round
+				color: theme.background
+				border { width: Math.max(1, theme.thick); color: small.tint }
+				Item {
+					id: sign_
+					x: 16; width: 30; height: 30
+					anchors.verticalCenter: parent.verticalCenter
+					Arc { anchors.fill: parent; stroke: 3; color: small.tint; visible: small.busy; still: !small.visible }
+					Tick { id: tick; anchors.fill: parent; stroke: 3.5; color: small.tint; visible: !small.busy && small.result !== "bad" }
+					Text { anchors.centerIn: parent; text: small.busy ? small.modelData : "!"; visible: small.busy || small.result === "bad"; color: small.tint; font { family: theme.font; pixelSize: small.busy ? 14 : 26; bold: true } }
+				}
+				Column {
+					anchors { left: sign_.right; right: parent.right; leftMargin: 14; rightMargin: 14; verticalCenter: parent.verticalCenter }
+					spacing: 3
+					Words { text: small.said; color: theme.muted; font.pixelSize: 13 }
+					Words { text: small.text; color: theme.foreground; font.pixelSize: 16; wrapMode: Text.Wrap; maximumLineCount: small.busy ? 1 : 3 }
+					Words { visible: small.busy; text: (small.step ? small.step + "  " : "") + (small.secs > 2 ? small.secs + " s" : ""); color: small.tint; font.pixelSize: 13 }
+				}
+				HoverHandler { id: onit }
+				TapHandler { onTapped: { open.running = true; small.leave() } } // the talk goes on in a terminal
+			}
+		}
+	}
+	component Words: Text {
+		width: parent.width
+		font.family: theme.font
+		textFormat: Text.PlainText
+		elide: Text.ElideRight
+	}
+
 	// The sign at the left: the parachute in a ring that turns while it works,
 	// and closes around a check, a "!" or a cross.
 	component Badge: Item {
@@ -384,6 +476,7 @@ ShellRoot {
 		property color color
 		property int turns: 1200 // ms for one
 		property real sweep: 100
+		property bool still: !panel.visible
 		preferredRendererType: Shape.CurveRenderer
 		ShapePath {
 			fillColor: "transparent"; strokeColor: arc.color; strokeWidth: arc.stroke; capStyle: ShapePath.RoundCap
@@ -393,9 +486,9 @@ ShellRoot {
 				startAngle: -90; sweepAngle: arc.sweep
 			}
 		}
-		NumberAnimation on rotation { from: 0; to: 360; duration: arc.turns; loops: Animation.Infinite; running: arc.visible && theme.moves && panel.visible }
+		NumberAnimation on rotation { from: 0; to: 360; duration: arc.turns; loops: Animation.Infinite; running: arc.visible && theme.moves && !arc.still }
 		SequentialAnimation on sweep {
-			running: arc.visible && theme.moves && panel.visible
+			running: arc.visible && theme.moves && !arc.still
 			loops: Animation.Infinite
 			NumberAnimation { to: 250; duration: 800; easing.type: Easing.InOutSine }
 			NumberAnimation { to: 40; duration: 800; easing.type: Easing.InOutSine }

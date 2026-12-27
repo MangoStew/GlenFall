@@ -46,6 +46,7 @@ Then restart your browser once, open a new terminal, start `claude` and type `/w
 | `/wmfs play The Final Countdown on YouTube` | in Claude Code; after that just write |
 | hold **Right Alt**, speak, let go | goes to that agent, whatever window you are in; if none is open, one starts |
 | **Super+Shift+V** | the same without hands: each sentence is sent when you pause. The key again, or "stop listening", ends it |
+| hold **Shift**, then **Right Alt**, speak, let go | a new task, beside what is at work already; see below |
 | "Do these **with a swarm**: ..." | several agents at once, hidden; the one you talk to hands out the work and gives you one answer. Tasks that use the same program go to one of them. Some 25% faster for small things, little for bigger ones, at 2 to 3 times the use of your plan |
 | "... **in the background**" | it works on a workspace you don't use; see below |
 
@@ -53,6 +54,18 @@ When you speak, a small overlay ([Quickshell](https://quickshell.org)) shows wha
 answer for a few seconds; click an answer or a question to go to that agent (while it works, clicks go through to what is below). It takes its colours, border and font from your Hyprland or Omarchy theme.
 
 <img src="art/overlay.png" width="640" alt="The overlay, twice: at work, with a turning ring, the steps that are done with a check and the one it is at; and done, with a big check.">
+
+### Several tasks at once
+
+Hold **Shift**, then Right Alt, to begin a new task while others are at work. Each one gets an agent of its own, works in the background, and has a small card in the
+corner with what it does and then its answer. Right Alt alone goes to your main agent as before.
+
+- Four work at once; the next one waits for its turn. Each uses your plan like a session of its own.
+- Click an answer to go on with that task in a terminal.
+- `p9msg script voice tasks` lists them, `voice stop 2` ends one, `voice stop` all, and `voice task "look up the weather"` begins one without speaking.
+- They can't ask you anything while they work. Two that need the same program, other than the browser, are told to wait for each other.
+
+It is always Claude Code that does them.
 
 ### In the background
 
@@ -110,7 +123,7 @@ An agent other than Claude Code is told to read the skill, `~/.claude/skills/wmf
 
 - It asks for permission by its own settings; `claude.json` is only for Claude Code. If it keeps commands in a sandbox, it must let `p9msg` out.
 - The overlay shows its answer, but not the steps on the way.
-- The swarm is always Claude Code.
+- The swarm, and tasks begun with Shift, are always Claude Code.
 - **It is new**: tried with stand-ins, not yet at work with a real Codex, OpenCode or Gemini.
 
 To speak to one window, whatever runs in it: `p9msg -r windows` tells its number, then `p9msg script voice 12`. The same again, or "stop listening", ends it.

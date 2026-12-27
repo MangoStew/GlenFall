@@ -12,6 +12,10 @@ else
 	hl.bind("code:108", hl.dsp.exec_cmd(voice .. " hold"), { ignore_mods = true })
 	hl.bind("code:108", hl.dsp.exec_cmd(voice .. " said"), { ignore_mods = true, release = true, transparent = true, non_consuming = true })
 end
+-- With Shift, held first: a task of its own, beside what is at work. The key counts as a modifier itself, which one is the layout's.
+for _, m in ipairs({ "SHIFT", "SHIFT + ALT", "SHIFT + SUPER", "SHIFT + MOD5" }) do
+	hl.bind(m .. " + code:108", hl.dsp.exec_cmd(voice .. " fresh"))
+end
 -- What was heard and what Claude answers, on the screen
 hl.on("hyprland.start", function()
 	hl.exec_cmd('d="${XDG_CONFIG_HOME:-$HOME/.config}/wmfs/overlay"; [ -e "$d/shell.qml" ] && command -v quickshell && PATH=$HOME/.local/bin:$PATH exec quickshell -n -p "$d"')

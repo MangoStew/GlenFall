@@ -26,6 +26,9 @@
 - =voice= starts Claude in =~/.cache/glenfall= with =--settings ~/.config/wmfs/claude.json=: rules in a folder's own settings count only once it is trusted, and the home folder is never remembered as that.
 - =scripts/agent=: which agent =voice= looks for and starts, in =~/.config/wmfs/agent=, a command with ={}= for the request; no file: claude. An agent is found by the name of its
   process, or of the script that node or python runs. Only Claude Code's log is read; others are told to run =voice done=. =test/agent-test.sh= has stand-ins for them.
+- Tasks of their own (=voice task=, Shift + Right Alt): =voice work= has a =claude -p= do it, with =WMFS_LOOK=/tmp/look/task-N= as an agent of a swarm, and reads its steps from stream-json. A lock on =task-N.lock= is
+  the place, 1 to 4; =task-N/task= says what it is, with the session, which =voice open= resumes. In the overlay a message with =task= goes to a card of its own. Both keys' bindings run: =fresh= and =hold= each leave the time,
+  =said= compares them. Right Alt is a modifier itself, Alt, Super or Mod5 by the layout: hence four bindings with Shift.
 - =scripts/speech=: voxtype with an API of OpenAI's kind (=whisper.mode = remote=); the key is in =~/.config/wmfs/speech.env=, given to voxtype's service by a drop-in.
 - =browse= and =start= use what is open (=browser=, =opened= in =batch=) and =bring= it to the workspace that shows; such windows are in =/tmp/look/used=, and =close NAME= leaves them.
 - =scripts/swarm= groups tasks by program (no program is in two groups), starts a =claude -p= for each with the rights of the Claude that calls it, and waits. =WMFS_LOOK= is an agent's own =/tmp/look=;
@@ -50,6 +53,7 @@ test/background-test.sh		# "in the background": does anything of the user's ever
 test/click-test.sh		# no click goes astray
 test/swarm-test.sh		# which agent gets which task; needs only python
 test/open-test.sh		# is what is open already used, and brought along?
+test/task-test.sh		# several tasks at once, and their cards (with quickshell)
 test/agent-test.sh		# who gets what is said, and which agent is started
 #+end_src
 

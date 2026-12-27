@@ -269,6 +269,7 @@ You may make folders and files on the desktop, and start other agents there, whe
 - An agent is a `claude 'THE WHOLE TASK'` in a terminal of its own that they can look at: it knows nothing of this talk, so
   write down what to do, in which folder, and when it is done. Another program (`codex`, `opencode`) if they name it.
 - **Each its own folder** (or part of one) and its own window NAME. Two or three at once, more only if they say so: each costs them.
+- Tasks that the user began by themselves with Shift + Right Alt run beside you: `p9msg script voice tasks` lists them, `voice stop N` ends one. Only if they ask about them.
 - These are for work in files that goes on after you. Several things to do on the desktop now: `swarm`, above.
 - A new folder: Claude asks there whether to trust it, and later for permissions. That is for the user to answer: tell them which window
   waits. Never answer it for them, and never start one with `--dangerously-skip-permissions` or the like unless they ask for that.
