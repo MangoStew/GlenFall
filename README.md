@@ -88,6 +88,30 @@ p9msg script speech local     # back
 
 It asks for your API key and tries it first. What you say goes to that company then.
 
+## Change the agent
+
+**Another model.** Right Alt starts Claude Code with Haiku, the quickest. For another one, add this to `~/.config/hypr/hyprland.lua`, then log out and in:
+
+```lua
+hl.env("VOICE_MODEL", "sonnet")   -- or opus, or the full name of a model
+```
+
+If an agent is open already, Right Alt talks to that one, with the model it has: `/model` changes it there.
+
+**Another agent**, such as Codex, OpenCode or Gemini CLI. Any agent that can run shell commands in a terminal can drive the desktop:
+
+1. Start it in a terminal and tell it: `Read ~/.claude/skills/wmfs/SKILL.md and use the desktop as it says.` To have that always, put the line in the file it reads
+   its instructions from, often `AGENTS.md`.
+2. To speak to it, find the number of its window and give that to `voice`. Each sentence is sent when you pause; "stop listening", or the same command again, ends it:
+
+```sh
+p9msg -r windows              # id=12 title="..."
+p9msg script voice 12
+```
+
+What only works with Claude Code so far: **Right Alt** and **Super+Shift+V** (they look for it, and start it), the answers in the overlay (with another
+agent it stays at "Thinking"), and the swarm. Other agents ask for permission by their own settings, not by `claude.json`. None of them has been tested with GlenFall yet.
+
 ## How it works
 
 `wmfs` serves the desktop as files, by 9P, the protocol of Plan 9; `p9msg` reads and writes them:
