@@ -1,0 +1,2 @@
+# not in the archive that install.sh fetches
+docs/demo.* export-ignore

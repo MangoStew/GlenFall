@@ -24,7 +24,7 @@ english() { # FILE: the model for English only; voxtype doesn't fetch it by itse
 	mkdir -p "${1%/*}"
 	whole() { echo "f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa  $1" | sha256sum -c - >/dev/null 2>&1; }
 	[ -e "$1.part" ] && whole "$1.part" || { # it goes on where it was stopped
-		curl -fL --retry 3 -C - -o "$1.part" "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/${1##*/}" || return 1
+		curl -fL --connect-timeout 15 --speed-limit 1000 --speed-time 30 --retry 3 -C - -o "$1.part" "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/${1##*/}" || return 1
 		whole "$1.part" || { rm -f "$1.part"; echo "what came isn't the model"; return 1; }; }
 	mv "$1.part" "$1"
 }
@@ -50,7 +50,7 @@ if [ -n "$remove" ]; then
 	for f in brave brave-origin chromium chrome; do cut_ "$conf/$f-flags.conf" wmfs; done
 	for f in "$HOME"/.var/app/*/config/*-flags.conf; do [ ! -e "$f" ] || cut_ "$f" wmfs; done
 	[ -z "$start" ] || pkill -u "$(id -u)" -x wmfs || :
-	rm -f "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
+	rm -f "$data/glenfall.built" "$bin/wmfs" "$bin/wmfs.old" "$bin/p9msg" "$bin/p9msg.old"
 	[ ! -e "$conf/wmfs/speech.before" ] || python3 "$conf/p9wm/scripts/speech" local || :
 	for f in batch form look voice agent speech swarm learn slow where; do rm -f "$conf/p9wm/scripts/$f"; done
 	rm -f "$HOME/.claude/skills/wmfs/SKILL.md" "$conf/wmfs/shell.bash" "$conf/wmfs/voice.lua" "$conf/wmfs/claude.json" "$conf/wmfs/still" "$conf/wmfs/any-language" "$conf/wmfs/agent" "$conf/wmfs/known.md" "$conf/wmfs/.known.lock"
@@ -72,24 +72,31 @@ if [ -n "$need" ]; then
 	packages $need || die "pacman couldn't install$need. If it says 404, its list is old: update the system (sudo pacman -Syu), then run this again"
 fi
 
+# a stalled download is given up after 20 s and tried again; a terminal shows how far it is
+get() { if [ -t 2 ]; then set -- "$1" "$2" -#; else set -- "$1" "$2" -sS; fi; curl -fL "$3" --connect-timeout 15 --speed-limit 1000 --speed-time 20 --retry 3 "$1" -o "$2"; }
+
 # --- the source: beside this script, or fetched
 here=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || here=
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 if [ ! -e "$here/wmfs/hypr.go" ]; then
 	say "Fetching GlenFall"
 	here=$data/glenfall
-	curl -fsSL "$repo/archive/refs/heads/main.tar.gz" -o "$tmp/src.tgz"
+	get "$repo/archive/refs/heads/main.tar.gz" "$tmp/src.tgz"
 	mkdir "$tmp/src"; tar -xzf "$tmp/src.tgz" -C "$tmp/src" --strip-components=1
 	[ -e "$tmp/src/wmfs/hypr.go" ] || die "what came isn't GlenFall"
 	rm -rf "$here"; mkdir -p "$data"; mv "$tmp/src" "$here"
 fi
 
-# --- the programs
-go=$(command -v go || :)
-if [ -z "$go" ]; then
+# --- the programs: built only if their source, or what is installed, is another than the last time
+built=$data/glenfall.built go=
+src=$(cd "$here" && find go.mod wmfs p9msg internal -type f ! -name '*_test.go' | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
+sums() { echo "$src"; sha256sum "$bin/wmfs" "$bin/p9msg" 2>/dev/null; }
+same=; [ ! -s "$built" ] || [ "$(sums)" != "$(cat "$built")" ] || same=1
+[ -n "$same" ] || go=$(command -v go || :)
+if [ -z "$same$go" ]; then
 	case $(uname -m) in x86_64) m=amd64;; aarch64) m=arm64;; *) die "no Go for $(uname -m): install it first";; esac
-	say "Fetching Go to build with (about 65 MB; it goes again afterwards)"
-	curl -fsSL 'https://go.dev/dl/?mode=json' -o "$tmp/go.json"
+	say "Fetching Go to build with (about 70 MB; it goes again afterwards. Next time only if the programs have changed)"
+	get 'https://go.dev/dl/?mode=json' "$tmp/go.json" 2>/dev/null || die "go.dev doesn't answer: try again, or install Go first"
 	set -- $(python3 - "$tmp/go.json" $m <<'P'
 import json, sys
 for v in json.load(open(sys.argv[1])):
@@ -99,19 +106,23 @@ for v in json.load(open(sys.argv[1])):
 P
 )
 	[ $# = 2 ] || die "can't find Go at go.dev: install it first"
-	curl -fsSL "https://go.dev/dl/$1" -o "$tmp/go.tgz"
+	get "https://go.dev/dl/$1" "$tmp/go.tgz"
 	echo "$2  $tmp/go.tgz" | sha256sum -c - >/dev/null || die "Go came damaged"
 	tar -xzf "$tmp/go.tgz" -C "$tmp"; go=$tmp/go/bin/go
 	export GOPATH="$tmp/gopath" GOCACHE="$tmp/gocache" GOFLAGS=-modcacherw
 fi
+new=
+if [ -n "$same" ]; then echo "The programs are the newest already"; else
 say "Building"
 (cd "$here" && { [ ! -e "$tmp/go" ] || export XDG_CONFIG_HOME="$tmp"; }; CGO_ENABLED=0 "$go" build -trimpath -o "$tmp/bin/" ./wmfs ./p9msg)
-mkdir -p "$bin"; new=
+mkdir -p "$bin"
 for f in wmfs p9msg; do
 	cmp -s "$tmp/bin/$f" "$bin/$f" && continue
 	[ ! -e "$bin/$f" ] || cp "$bin/$f" "$bin/$f.old"
 	cp "$tmp/bin/$f" "$bin/$f.new"; mv "$bin/$f.new" "$bin/$f"; new=1; echo "$bin/$f"
 done
+mkdir -p "$data"; sums >"$built"
+fi
 case :$PATH: in *:"$bin":*) ;; *) PATH=$bin:$PATH; export PATH; echo "Note: $bin isn't in your PATH: add it, or Claude won't find p9msg";; esac
 
 say "Setting up"
