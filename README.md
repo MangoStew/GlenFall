@@ -13,6 +13,9 @@ It opens programs and web pages, runs commands in terminals you can see, presses
 names, fills in forms, plays and pauses music, arranges windows. It doesn't take your pointer or
 your focus for that. Say *in the background* and it happens on a workspace that you don't use.
 
+<p align="center"><a href="docs/demo.mp4"><img src="docs/demo.gif" width="720" alt="Demo, sped up: an agent finishes a browser game in the background, the theme changes, the game is played while Claude writes a post beside it"></a><br>
+<b><a href="docs/demo.mp4">Watch the demo</a></b> (1:15, with music, at 1.5 times the speed). The requests were spoken by a computer voice, and Claude was told beforehand how to do them.</p>
+
 It is for **Hyprland 0.55 or later with a Lua configuration, such as [Omarchy](https://omarchy.org)**, and
 [Claude Code](https://claude.com/claude-code). Hyprland stays as it is: no patch, no plugin.
 
